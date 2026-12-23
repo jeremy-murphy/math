@@ -142,13 +142,12 @@ auto acceptable_residual(std::size_t n)
    return Real(Real(16) * Real(n) * tools::epsilon<Real>());
 }
 
-// The Aberth iteration on the polynomial a (see aberth_iteration) from the n starting points [seeds, seeds + n), of
-// which those that [frozen, frozen + n) marks are frozen. A frozen root is no longer updated, but still repels the
+// The Aberth iteration on the polynomial a (see aberth_iteration), in place on the n starting points [roots, roots + n),
+// of which those that [frozen, frozen + n) marks are frozen. A frozen root is no longer updated, but still repels the
 // others. With freeze_acceptable, the global iteration freezes a root as soon as it passes the acceptance test.
-template <class Complex, class SeedIt, class FrozenIt, class Correction, class Acceptable>
-std::vector<Complex> aberth_sweeps(std::vector<Complex> const& a, detail::real_from_complex_t<Complex> interest,
-                                   SeedIt seeds, FrozenIt frozen, bool freeze_acceptable, Correction correction_at,
-                                   Acceptable acceptable_at)
+template <class Complex, class RandomIt, class FrozenIt, class Correction, class Acceptable>
+void aberth_sweeps(std::vector<Complex> const& a, detail::real_from_complex_t<Complex> interest, RandomIt roots,
+                   FrozenIt frozen, bool freeze_acceptable, Correction correction_at, Acceptable acceptable_at)
 {
    using std::abs;
    using std::log2;
@@ -156,10 +155,12 @@ std::vector<Complex> aberth_sweeps(std::vector<Complex> const& a, detail::real_f
    BOOST_MATH_ASSERT(a.size() == 1 || abs(a.back()) != 0);
    std::size_t n = a.size() - 1;
    if(n == 0)
-      return {};
+      return;
    if(n == 1)
-      return {-a[0] / a[1]};
-   std::vector<Complex> roots(seeds, seeds + n);
+   {
+      roots[0] = -a[0] / a[1];
+      return;
+   }
    Real eps = tools::epsilon<Real>();
    // A root whose last correction was negligible is frozen: it still repels the others but is no longer
    // updated. Each sweep then costs O(n * active) instead of O(n^2).
@@ -242,7 +243,6 @@ std::vector<Complex> aberth_sweeps(std::vector<Complex> const& a, detail::real_f
       for(std::size_t i = 0; i < n; ++i)
          if(has_acceptable[i] && !acceptable_at(roots[i]))
             roots[i] = last_acceptable[i];
-   return roots;
 }
 
 // The Aberth iteration on the polynomial a, which has no exact zero coefficient at the top unless it is a constant,
@@ -308,7 +308,8 @@ std::vector<Complex> aberth_iteration(std::vector<Complex> const& a, detail::rea
       }
    }
    std::vector<char> const frozen(n, 0);
-   return aberth_sweeps(a, interest, roots.cbegin(), frozen.cbegin(), false, correction_at, acceptable_at);
+   aberth_sweeps(a, interest, roots.begin(), frozen.cbegin(), false, correction_at, acceptable_at);
+   return roots;
 }
 
 // The Aberth iteration on the polynomial a, by Horner's scheme.
@@ -768,17 +769,17 @@ auto global_aberth(std::vector<Real> const& a, Polish const& polish)
    return aberth_iteration(coefficients, std::numeric_limits<Real>::infinity(), correction, acceptable);
 }
 
-// The same from the degree starting points [seeds, seeds + degree), for starting points that are already the whole
-// multiset of roots: the iteration freezes those that [frozen, frozen + degree) marks, and any root as soon as it is
-// acceptable, where a cluster's steps would otherwise be rounding noise that never meets the step test.
-template <class Real, class Polish, class SeedIt, class FrozenIt>
-auto global_aberth(std::vector<Real> const& a, Polish const& polish, SeedIt seeds, FrozenIt frozen)
+// The same in place on the degree starting points [roots, roots + degree), for starting points that are already the
+// whole multiset of roots: the iteration freezes those that [frozen, frozen + degree) marks, and any root as soon as it
+// is acceptable, where a cluster's steps would otherwise be rounding noise that never meets the step test.
+template <class Real, class Polish, class RandomIt, class FrozenIt>
+void global_aberth(std::vector<Real> const& a, Polish const& polish, RandomIt roots, FrozenIt frozen)
 {
    using complex_type = detail::complex_from_real_t<Real>;
    auto correction = [&](complex_type const& z) { return polish.correction(a, z); };
    auto acceptable = [&](complex_type const& z) { return polish.acceptable(a, z); };
    std::vector<complex_type> const coefficients(a.cbegin(), a.cend());
-   return aberth_sweeps(coefficients, std::numeric_limits<Real>::infinity(), seeds, frozen, true, correction, acceptable);
+   aberth_sweeps(coefficients, std::numeric_limits<Real>::infinity(), roots, frozen, true, correction, acceptable);
 }
 
 // Polish::reseed_copies if declared, otherwise false.
@@ -1031,7 +1032,8 @@ auto finish_roots(std::vector<Real> const& coefficients, std::vector<detail::com
             auto accepted = [&](complex_type const& z) { return char(polish.acceptable(coefficients, z)); };
             std::transform(seeds.cbegin(), seeds.cend(), frozen.begin(), accepted);
          }
-         roots = global_aberth(coefficients, polish, seeds.cbegin(), frozen.cbegin());
+         global_aberth(coefficients, polish, seeds.begin(), frozen.cbegin());
+         roots = std::move(seeds);
          // A seed that the iteration froze where polishing left it has been polished already.
          auto unless_polished = [&](complex_type const& z, track const& t) { return z == t.z ? z : polish_unless_worse(z); };
          std::transform(roots.begin(), roots.end(), tracks.cbegin(), roots.begin(), unless_polished);
