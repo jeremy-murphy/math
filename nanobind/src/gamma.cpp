@@ -10,6 +10,10 @@
 #include <boost/math/special_functions/factorials.hpp>
 #include <boost/math/special_functions/binomial.hpp>
 #include <boost/math/special_functions/bernoulli.hpp>
+#include <boost/math/special_functions/hyper_catalan.hpp>
+#include <nanobind/stl/vector.h>
+
+#include <vector>
 
 #include <nanobind/stl/complex.h>
 
@@ -75,4 +79,10 @@ void bmpy::bind_gamma(nb::module_& m) {
    BMPY_T_I1(bernoulli_b2n, int, "n", "The Bernoulli number B₂ₙ: note the index is 2n, so bernoulli_b2n(1) = B₂ = 1/6."
       BMPY_URL("number_series/bernoulli_numbers"));
    BMPY_T_I1(tangent_t2n, int, "n", "The tangent number T₂ₙ; tangent_t2n(1) = 1." BMPY_URL("number_series/tangent_numbers"));
+   m.def("hyper_catalan", [](std::vector<unsigned> const& type) { return bm::hyper_catalan<double>(type.begin(), type.end()); }, nb::arg("m"),
+      "The hyper-Catalan number C[m₂, m₃, ...]: the subdivisions of a roofed polygon into m₂ triangles, m₃ "
+      "quadrilaterals, and so on, as a float; hyper_catalan([n]) is the Catalan number." BMPY_URL("number_series/hyper_catalan"));
+   m.def("geode", [](std::vector<unsigned> const& type) { return bm::geode<double>(type.begin(), type.end()); }, nb::arg("m"),
+      "The Geode coefficient G[m₂, m₃, ...], defined by S − 1 = (t₂ + t₃ + ...) G with S the hyper-Catalan series, as a float."
+      BMPY_URL("number_series/hyper_catalan"));
 }

@@ -74,6 +74,7 @@ set(BOOST_MATH_MODULE_TESTS
         git_issue_1139
         test_cubic_roots
         test_quartic_roots
+        test_hyper_catalan
         git_issue_898
         test_cardinal_quadratic_b_spline
         test_whittaker_shannon

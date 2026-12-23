@@ -137,6 +137,7 @@ extern "C++" {
 // Special functions (umbrella)
 #include <boost/math/special_functions.hpp>
 #include <boost/math/special_functions/prime_sieve.hpp>
+#include <boost/math/special_functions/hyper_catalan.hpp>
 #include <boost/math/special_functions/chebyshev_transform.hpp>
 
 // Statistical distributions (umbrella)

@@ -44,6 +44,15 @@ def test_special_functions():
     assert bm.chebyshev_clenshaw_recurrence([2.0, 1.0, 0.5], 0.0, 2.0, 1.3) == pytest.approx(ref)
 
 
+def test_hyper_catalan():
+    # Catalan numbers, the paper's C[2, 0, 1] = 28 and G[1, 1, 1] = 319, and S - 1 = S1 G at [1, 1]: C = G[0, 1] + G[1].
+    assert [bm.hyper_catalan([n]) for n in range(6)] == [1, 1, 2, 5, 14, 42]
+    assert bm.hyper_catalan([2, 0, 1]) == 28 and bm.geode([1, 1, 1]) == 319
+    assert bm.hyper_catalan([1, 1]) == bm.geode([0, 1]) + bm.geode([1])
+    with pytest.raises(OverflowError):
+        bm.hyper_catalan([200, 200])
+
+
 def test_chebyshev_transform_and_legendre_stieltjes():
     t = bm.chebyshev_transform(math.exp, 0.0, 1.0)
     assert t(0.5) == pytest.approx(math.exp(0.5)) and t.prime(0.5) == pytest.approx(math.exp(0.5))
