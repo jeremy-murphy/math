@@ -361,7 +361,7 @@ std::vector<detail::complex_from_real_t<Real> > piecewise(std::vector<Real> coef
       }
       return z;
    };
-   return finish_roots(coefficients, representatives, zero_roots, refine, polish);
+   return finish_roots(coefficients, representatives, zero_roots, refine, polish).roots;
 }
 
 } // namespace polynomial_roots_detail

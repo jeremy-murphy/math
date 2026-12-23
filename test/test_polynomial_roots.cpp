@@ -17,6 +17,7 @@
 #include <numeric>
 #include <random>
 #include <stdexcept>
+#include <utility>
 #include <vector>
 #if defined(__cpp_lib_span) || (__cplusplus >= 202002L && __has_include(<span>))
 #include <span>
@@ -306,6 +307,88 @@ void test_prepare_coefficients()
    CHECK_THROW(polynomial_roots(std::vector<double>{nan, 1}), std::domain_error);
 }
 
+// The hooks of finish_roots for a root finder with one candidate per root: the repair of a conjugate pair polished onto
+// one real root, kept only if it completes the roots, and the fallback that starts from the candidates. refine takes
+// Newton's steps, except that the candidates in jumps go straight to where they are sent.
+void test_finish_roots_hooks()
+{
+   using boost::math::tools::compensated_polish;
+   using boost::math::tools::plain_polish;
+   using boost::math::tools::polynomial_roots_detail::finish_roots;
+   using boost::math::tools::polynomial_roots_detail::newton_correction;
+   using boost::math::tools::polynomial_roots_detail::reseeds_copies;
+   using complex = std::complex<double>;
+   using jump = std::pair<complex, complex>;
+   static_assert(reseeds_copies<compensated_polish>::value && !reseeds_copies<plain_polish>::value,
+                 "the compensated polish reseeds copies, Horner's does not");
+
+   auto refine_with = [](std::vector<double> const& p, std::vector<jump> const& jumps)
+   {
+      return [&p, jumps](complex z)
+      {
+         auto from_z = [&z](jump const& j) { return j.first == z; };
+         auto const j = std::find_if(jumps.cbegin(), jumps.cend(), from_z);
+         if(j != jumps.cend())
+            return j->second;
+         for(int i = 0; i < 100; ++i)
+         {
+            auto const step = newton_correction(p, z);
+            if(step == complex(0))
+               break;
+            z -= step;
+         }
+         return z;
+      };
+   };
+   auto check_roots = [](std::vector<complex> const& roots, std::vector<double> const& expected)
+   {
+      CHECK_EQUAL(roots.size(), expected.size());
+      auto close = [](complex const& z, double x) { return std::abs(z - x) <= 1e-14 * std::abs(x); };
+      CHECK_EQUAL(roots.size() == expected.size() && std::equal(roots.cbegin(), roots.cend(), expected.cbegin(), close), true);
+   };
+
+   // (x - 1)(x - 2), with the pair 1.5 +- 0.1i polished onto 1: the repair polishes from 2 (1.5) - 1 = 2.
+   std::vector<double> const p{2, -3, 1};
+   std::vector<complex> const pair{{1.5, 0.1}, {1.5, -0.1}};
+   auto const repaired = finish_roots(p, pair, 0, refine_with(p, {{pair[0], 1}, {pair[1], 1}}), plain_polish());
+   CHECK_EQUAL(repaired.fell_back, false);
+   check_roots(repaired.roots, {1, 2});
+
+   // From 1.2 +- 0.1i the repair polishes from 1.4, to 1 again, so it is undone and the Aberth iteration finds 2: from
+   // the Newton polygon's circles, or with complete candidates, from the copy's candidate while 1 is frozen.
+   std::vector<complex> const near_one{{1.2, 0.1}, {1.2, -0.1}};
+   auto const refine = refine_with(p, {{near_one[0], 1}, {near_one[1], 1}});
+   auto const fell_back = finish_roots(p, near_one, 0, refine, plain_polish());
+   CHECK_EQUAL(fell_back.fell_back, true);
+   check_roots(fell_back.roots, {1, 2});
+   auto const reseeded = finish_roots(p, near_one, 0, refine, compensated_polish(), true);
+   CHECK_EQUAL(reseeded.fell_back, true);
+   check_roots(reseeded.roots, {1, 2});
+
+   // (x - 1)(x - 2)(x - 3), with the candidate 3.4 polished to 2.5, which is not acceptable: the seeded fallback,
+   // without reseeding, freezes 1 and 2 and iterates from 2.5.
+   std::vector<double> const q{-6, 11, -6, 1};
+   std::vector<complex> const candidates{1, 2, 3.4};
+   auto const seeded = finish_roots(q, candidates, 0, refine_with(q, {{3.4, 2.5}}), plain_polish(), true);
+   CHECK_EQUAL(seeded.fell_back, true);
+   check_roots(seeded.roots, {1, 2, 3});
+}
+
+// The value-only compensated Horner scheme gives the value of the scheme with the derivative, bit for bit.
+void test_compensated_horner()
+{
+   using boost::math::tools::polynomial_roots_detail::compensated_horner;
+   using boost::math::tools::polynomial_roots_detail::compensated_horner_derivative;
+   using complex = std::complex<double>;
+   auto const p = chebyshev(16);
+   std::vector<complex> const points{{0.3, 0}, {0.99, 0.01}, {-0.5, 0.7}, {1.0 / 3, -1e-9}};
+   auto same = [&p](complex const& z)
+   {
+      return compensated_horner(p.cbegin(), p.cend(), z) == compensated_horner_derivative(p.cbegin(), p.cend(), z, std::abs(z)).f;
+   };
+   CHECK_EQUAL(std::all_of(points.cbegin(), points.cend(), same), true);
+}
+
 // Both solvers with a multiprecision type, which returns the matching multiprecision complex type.
 void test_multiprecision()
 {
@@ -542,6 +625,8 @@ int main()
    CHECK_THROW(polynomial_roots_companion_matrix(std::vector<double>{1, std::numeric_limits<double>::quiet_NaN()}), std::domain_error);
 
    test_prepare_coefficients();
+   test_finish_roots_hooks();
+   test_compensated_horner();
    test_multiprecision();
    test_polish();
    test_compensated_radii();
