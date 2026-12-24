@@ -391,6 +391,28 @@ struct step_result
    step_outcome outcome;
 };
 
+// What becomes of an accepted series step w1, given lengthened(), which returns it lengthened (see
+// series_stepper::extend). In the search for the candidates it is lengthened. In their polish it is kept: a close pair
+// of roots looks like a double root (m = 2) from a little way off, and there a lengthened step jumps to the middle of
+// the pair, so that candidates on either side of it would be polished to the same root.
+struct lengthened_step
+{
+   template <class Complex, class Lengthened>
+   auto operator()(Complex const&, Lengthened lengthened) const
+   {
+      return lengthened();
+   }
+};
+
+struct unlengthened_step
+{
+   template <class Complex, class Lengthened>
+   auto operator()(Complex const& w1, Lengthened) const
+   {
+      return w1;
+   }
+};
+
 // Series steps for the truncation and evaluation chosen, with the term table built once for the largest degree.
 template <class Real, class Truncation, class Evaluation>
 class series_stepper
@@ -421,26 +443,28 @@ public:
    // series step is taken if it reduces the modulus of the polynomial; otherwise (after the fallback step, if any) a
    // step towards the nearer root of the local quadratic b0 + b1 h + b2 h^2, cut to the distance at which the higher
    // Taylor terms take over and then halved until it does. Such a step always does unless the modulus is already at the
-   // level of rounding, since |p| has no local minimum away from a root. In the search, a step that heads for several
-   // roots at once is then lengthened (see extend).
-   template <class RandomIt, class Steps = plain_polish>
-   auto step(RandomIt first, RandomIt last, complex_type const& x0, Steps const& steps = Steps()) const
+   // level of rounding, since |p| has no local minimum away from a root. lengthen then gives the step taken (see
+   // lengthened_step); by default it is lengthened, as in the search.
+   template <class RandomIt, class Steps = plain_polish, class Lengthen = lengthened_step>
+   auto step(RandomIt first, RandomIt last, complex_type const& x0, Steps const& steps = Steps(),
+             Lengthen lengthen = Lengthen()) const
    {
       using std::abs;
       if(abs(x0) > 1)
       {
          auto const r = step_from(std::make_reverse_iterator(last), std::make_reverse_iterator(first),
-                                  complex_type(Real(1) / x0), steps);
+                                  complex_type(Real(1) / x0), steps, lengthen);
          if(r.outcome != step_outcome::moved || r.x == complex_type(0))
             return step_result<complex_type>{x0, r.outcome == step_outcome::moved ? step_outcome::stalled : r.outcome};
          return step_result<complex_type>{complex_type(Real(1) / r.x), step_outcome::moved};
       }
-      return step_from(first, last, x0, steps);
+      return step_from(first, last, x0, steps, lengthen);
    }
 
    // One step from w0 on the polynomial with the ascending coefficients in [first, last), as step describes.
-   template <class RandomIt, class Steps>
-   step_result<complex_type> step_from(RandomIt first, RandomIt last, complex_type const& w0, Steps const& steps) const
+   template <class RandomIt, class Steps, class Lengthen>
+   step_result<complex_type> step_from(RandomIt first, RandomIt last, complex_type const& w0, Steps const& steps,
+                                       Lengthen lengthen) const
    {
       using std::abs;
       using std::pow;
@@ -483,11 +507,10 @@ public:
             accepted = reduces(w1);
          }
       }
-      if(accepted && lengthen_)
-         w1 = extend(first, last, w0, w1, f1, steps);
       if(!accepted)
          return {w0, step_outcome::stalled};
-      return {w1, step_outcome::moved};
+      auto lengthened = [&] { return extend(first, last, w0, w1, f1, steps); };
+      return {lengthen(w1, lengthened), step_outcome::moved};
    }
 
    // The step from w0 to w1, at which |p| is f1, lengthened where it heads for several roots at once. Far from every root a
@@ -536,14 +559,15 @@ public:
    }
 
    // Steps from x0 until a step is negligible, no step reduces |p|, or max_iterations steps have been taken.
-   template <class RandomIt, class Steps = plain_polish>
-   auto refine(RandomIt first, RandomIt last, complex_type x, Steps const& steps = Steps()) const
+   template <class RandomIt, class Steps = plain_polish, class Lengthen = lengthened_step>
+   auto refine(RandomIt first, RandomIt last, complex_type x, Steps const& steps = Steps(),
+               Lengthen lengthen = Lengthen()) const
    {
       using std::abs;
       unsigned i = 0;
       for(; i < max_iterations; ++i)
       {
-         auto const r = step(first, last, x, steps);
+         auto const r = step(first, last, x, steps, lengthen);
          if(r.outcome != step_outcome::moved)
             break;
          Real size = abs(r.x - x);
@@ -560,11 +584,6 @@ public:
 
    // The number of steps refine has taken, in total.
    auto iterations() const { return iterations_; }
-
-   // Whether a step may be lengthened (see extend): in the search for the candidates, but not in their polish. A close
-   // pair of roots looks like a double root (m = 2) from a little way off, and there a lengthened step jumps to the middle
-   // of the pair, so that candidates on either side of it are polished to the same root.
-   void lengthen(bool on) { lengthen_ = on; }
 
 private:
    // The Newton step s and the series S, whose product is the correction.
@@ -626,7 +645,6 @@ private:
    hyper_catalan_roots_detail::term_table<Real> table_;
    unsigned order_;
    mutable std::vector<complex_type> monomial_, scratch_, b_, t_;
-   bool lengthen_ = true;
    mutable std::uintmax_t iterations_ = 0;
 };
 
@@ -802,11 +820,12 @@ namespace hyper_catalan {
 // given the ascending coefficients a in [first, last), with a_0 != 0 and a_n != 0, writing approximations to the n roots
 // to out and returning it. Its candidates are then polished
 // against a with stepper.refine, evaluating p as the polish says, and accepted, merged or replaced by the same rules as
-// polynomial_roots. A strategy whose
-// candidates are the whole multiset of roots, so that no root can appear twice by accident, may declare
-//    static constexpr bool complete_candidates = true;
-// then when merging copies leaves too few roots (as it does for the distinct roots of an ill-conditioned cluster) the
-// Aberth fallback starts from the candidates and keeps each one that is already acceptable.
+// polynomial_roots. When merging copies leaves too few roots (as it does for the distinct roots of an ill-conditioned
+// cluster), the Aberth fallback starts from the Newton polygon's circles, unless the strategy supplies
+//    template <class FromCandidates, class FromCircles>
+//    static auto fallback(FromCandidates from_candidates, FromCircles from_circles);
+// which returns from_candidates() to start it from the candidates instead, for candidates that are the whole multiset
+// of roots, so that no root can appear twice by accident, or from_circles() (see finish_roots).
 
 // The paper's bootstrapping (Section 8), applied root by root. Seed at the smallest roots: on the first edge (0, j) of the
 // Newton polygon, at 0 when j = 1, which is the paper's series zero, and otherwise at the dominant binomial's root. Refine
@@ -815,8 +834,13 @@ namespace hyper_catalan {
 BOOST_MATH_EXPORT struct deflation
 {
    static constexpr unsigned max_attempts = 8;
+
    // Each root found is divided out, so the candidates are the whole multiset of roots.
-   static constexpr bool complete_candidates = true;
+   template <class FromCandidates, class FromCircles>
+   static auto fallback(FromCandidates from_candidates, FromCircles)
+   {
+      return from_candidates();
+   }
 
    template <class RandomIt, class Stepper, class OutputIt>
    static auto candidates(RandomIt first, RandomIt last, Stepper const& stepper, OutputIt out)
@@ -951,8 +975,13 @@ BOOST_MATH_EXPORT struct deflation
 BOOST_MATH_EXPORT struct newton_polygon_seeds
 {
    static auto rotation() { return 0.1; }
+
    // Independent iterations can reach one root twice and miss another.
-   static constexpr bool complete_candidates = false;
+   template <class FromCandidates, class FromCircles>
+   static auto fallback(FromCandidates, FromCircles from_circles)
+   {
+      return from_circles();
+   }
 
    template <class RandomIt, class Stepper, class OutputIt>
    static auto candidates(RandomIt first, RandomIt last, Stepper const& stepper, OutputIt out)
@@ -983,12 +1012,30 @@ BOOST_MATH_EXPORT struct newton_polygon_seeds
 
 namespace hyper_catalan_roots_detail {
 
-// Strategy::complete_candidates if declared, otherwise false.
-template <class Strategy, class = void>
-struct has_complete_candidates : std::false_type {};
-template <class Strategy>
-struct has_complete_candidates<Strategy, decltype(void(Strategy::complete_candidates))>
-   : std::integral_constant<bool, Strategy::complete_candidates> {};
+// Whether Strategy has fallback (see deflation), for fallbacks that return Roots.
+template <class Strategy, class Roots, class = void>
+struct has_fallback : std::false_type {};
+template <class Strategy, class Roots>
+struct has_fallback<Strategy, Roots,
+                    decltype(void(Strategy::fallback(std::declval<Roots (*)()>(), std::declval<Roots (*)()>())))>
+   : std::true_type {};
+
+// The fallback of finish_roots: Strategy::fallback, or from the Newton polygon's circles where it has none.
+template <class Strategy, class Roots, std::enable_if_t<has_fallback<Strategy, Roots>::value, int> = 0>
+auto fallback_of()
+{
+   auto fallback = [](auto from_candidates, auto from_circles)
+   {
+      return Strategy::fallback(from_candidates, from_circles);
+   };
+   return fallback;
+}
+
+template <class Strategy, class Roots, std::enable_if_t<!has_fallback<Strategy, Roots>::value, int> = 0>
+auto fallback_of()
+{
+   return polynomial_roots_detail::fall_back_from_circles();
+}
 
 // Whether Polish has the callbacks for the series steps (see plain_polish).
 template <class Polish, class Complex, class = void>
@@ -1042,13 +1089,12 @@ auto solve(InputIt first, InputIt last, OutputIt out, unsigned order, Polish con
    Strategy::candidates(coefficients.cbegin(), coefficients.cend(), stepper, std::back_inserter(candidates));
    // The search uses Horner's scheme whatever the polish.
    auto const& steps = series_steps<complex_type>(polish);
-   stepper.lengthen(false);
    auto refine = [&](complex_type const& z)
    {
-      return stepper.refine(coefficients.cbegin(), coefficients.cend(), z, steps);
+      return stepper.refine(coefficients.cbegin(), coefficients.cend(), z, steps, unlengthened_step());
    };
    auto const finished = polynomial_roots_detail::finish_roots(coefficients, candidates, zero_roots, refine, polish,
-                                                               has_complete_candidates<Strategy>::value);
+                                                               fallback_of<Strategy, std::vector<complex_type> >());
    return solve_result<OutputIt>{std::copy(finished.roots.cbegin(), finished.roots.cend(), out), stepper.iterations(),
                                  finished.fell_back};
 }

@@ -144,10 +144,11 @@ auto acceptable_residual(std::size_t n)
 
 // The Aberth iteration on the polynomial a (see aberth_iteration), in place on the n starting points [roots, roots + n),
 // of which those that [frozen, frozen + n) marks are frozen. A frozen root is no longer updated, but still repels the
-// others. With freeze_acceptable, the global iteration freezes a root as soon as it passes the acceptance test.
-template <class Complex, class RandomIt, class FrozenIt, class Correction, class Acceptable>
+// others. In the global iteration, stops(negligible, acceptable) says whether a root is frozen, given whether its step
+// was negligible and whether it passes the acceptance test.
+template <class Complex, class RandomIt, class FrozenIt, class Stops, class Correction, class Acceptable>
 void aberth_sweeps(std::vector<Complex> const& a, detail::real_from_complex_t<Complex> interest, RandomIt roots,
-                   FrozenIt frozen, bool freeze_acceptable, Correction correction_at, Acceptable acceptable_at)
+                   FrozenIt frozen, Stops stops, Correction correction_at, Acceptable acceptable_at)
 {
    using std::abs;
    using std::log2;
@@ -209,7 +210,7 @@ void aberth_sweeps(std::vector<Complex> const& a, detail::real_from_complex_t<Co
             continue;
          roots[i] -= correction;
          // A root stops once its step is negligible. In the global fallback, which is where multiple roots
-         // end up, a small step can be noise long before z is acceptable, so there it must also pass the
+         // end up, a small step can be noise long before z is acceptable, so there stops decides, with the
          // backward-error test the caller accepts roots by; the last iterate that passed is kept in case the
          // noise carries the root out again.
          bool converged = abs(correction) <= Real(4) * eps * abs(roots[i]);
@@ -221,7 +222,7 @@ void aberth_sweeps(std::vector<Complex> const& a, detail::real_from_complex_t<Co
                last_acceptable[i] = roots[i];
                has_acceptable[i] = 1;
             }
-            converged = (converged || freeze_acceptable) && acceptable_now;
+            converged = stops(converged, acceptable_now);
          }
          if(converged || (iteration >= 2 && abs(roots[i]) > Real(2) * interest))
          {
@@ -308,7 +309,8 @@ std::vector<Complex> aberth_iteration(std::vector<Complex> const& a, detail::rea
       }
    }
    std::vector<char> const frozen(n, 0);
-   aberth_sweeps(a, interest, roots.begin(), frozen.cbegin(), false, correction_at, acceptable_at);
+   auto stops = [](bool negligible, bool acceptable) { return negligible && acceptable; };
+   aberth_sweeps(a, interest, roots.begin(), frozen.cbegin(), stops, correction_at, acceptable_at);
    return roots;
 }
 
@@ -552,6 +554,24 @@ auto compensated_taylor_prefix(BidirIt first, BidirIt last, Complex const& w, st
    return derivative_scale;
 }
 
+// Where the fallback from complete candidates starts a root, and whether it is frozen there (see finish_roots).
+template <class Complex>
+struct fallback_seed
+{
+   Complex z;
+   bool frozen;
+};
+
+// compensated_polish's fallback_start, with polish's acceptance test: the root that the merge kept for the candidate,
+// frozen if polish accepts it, or the candidate itself where the merge dropped it (kept is NaN).
+template <class Polish, class Real, class Complex>
+auto reseeded_start(Polish const& polish, std::vector<Real> const& a, Complex const& candidate, Complex const& kept)
+{
+   if((BOOST_MATH_NAMESPACE::isnan)(kept.real()))
+      return fallback_seed<Complex>{candidate, false};
+   return fallback_seed<Complex>{kept, polish.acceptable(a, kept)};
+}
+
 } // namespace polynomial_roots_detail
 
 // Polishes, the second argument of polynomial_roots: policies for evaluating the input polynomial p while the
@@ -579,6 +599,13 @@ auto compensated_taylor_prefix(BidirIt first, BidirIt last, Complex const& w, st
 // - value(first, last, w): the polynomial at w, for the test that a step reduces its modulus;
 // - fallback_step(w, s): where the series step from w does not reduce the modulus, the step to try next, given the
 //   Newton step s: zero if w is as close to a root as the scheme can tell, or NaN for none.
+//
+// Where the candidates are the whole multiset of roots (see finish_roots), a polish may also have
+//
+// - fallback_start(a, candidate, polished, kept): where the fallback starts the root of a candidate that polishing took
+//   to polished, and for which the merge kept the root kept (NaN where it dropped the candidate), as a fallback_seed:
+//   the point, and whether it is frozen there. A polish without it gets compensated_polish's, with its own acceptance
+//   test.
 //
 // Whatever the polish, the candidates are found by Horner's scheme, and kept only with a backward error, by Horner's
 // scheme, of at most 16 n eps.
@@ -636,6 +663,13 @@ BOOST_MATH_EXPORT struct plain_polish
       Real const nan = std::numeric_limits<Real>::quiet_NaN();
       return Complex(nan, nan);
    }
+
+   // Where polishing took the candidate, frozen if acceptable.
+   template <class Real, class Complex>
+   auto fallback_start(std::vector<Real> const& a, Complex const&, Complex const& polished, Complex const&) const
+   {
+      return polynomial_roots_detail::fallback_seed<Complex>{polished, acceptable(a, polished)};
+   }
 };
 
 // The compensated Horner scheme, as accurate as Horner's scheme in twice the precision. Near an ill-conditioned root
@@ -647,9 +681,6 @@ BOOST_MATH_EXPORT struct plain_polish
 BOOST_MATH_EXPORT class compensated_polish
 {
 public:
-   // In a seeded fallback, restart the copies of a root from their candidates (see finish_roots).
-   static constexpr bool reseed_copies = true;
-
    template <class Real, class Complex>
    auto correction(std::vector<Real> const& a, Complex const& z) const
    {
@@ -745,6 +776,14 @@ public:
       using std::abs;
       using Real = detail::real_from_complex_t<Complex>;
       return abs(s) <= 4 * tools::epsilon<Real>() * abs(w) ? Complex(0) : s;
+   }
+
+   // The root kept for the candidate, frozen if acceptable, or the candidate where the merge dropped it: the copies of
+   // a root restart from their candidates (see finish_roots).
+   template <class Real, class Complex>
+   auto fallback_start(std::vector<Real> const& a, Complex const& candidate, Complex const&, Complex const& kept) const
+   {
+      return polynomial_roots_detail::reseeded_start(*this, a, candidate, kept);
    }
 
 private:
@@ -899,15 +938,56 @@ void global_aberth(std::vector<Real> const& a, Polish const& polish, RandomIt ro
    auto correction = [&](complex_type const& z) { return polish.correction(a, z); };
    auto acceptable = [&](complex_type const& z) { return polish.acceptable(a, z); };
    std::vector<complex_type> const coefficients(a.cbegin(), a.cend());
-   aberth_sweeps(coefficients, std::numeric_limits<Real>::infinity(), roots, frozen, true, correction, acceptable);
+   auto stops = [](bool, bool acceptable) { return acceptable; };
+   aberth_sweeps(coefficients, std::numeric_limits<Real>::infinity(), roots, frozen, stops, correction, acceptable);
 }
 
-// Polish::reseed_copies if declared, otherwise false.
-template <class Polish, class = void>
-struct reseeds_copies : std::false_type {};
-template <class Polish>
-struct reseeds_copies<Polish, decltype(void(Polish::reseed_copies))>
-   : std::integral_constant<bool, Polish::reseed_copies> {};
+// Whether Polish has fallback_start (see plain_polish).
+template <class Polish, class Real, class Complex, class = void>
+struct has_fallback_start : std::false_type {};
+template <class Polish, class Real, class Complex>
+struct has_fallback_start<Polish, Real, Complex,
+                          decltype(void(std::declval<Polish const&>().fallback_start(
+                             std::declval<std::vector<Real> const&>(), std::declval<Complex const&>(),
+                             std::declval<Complex const&>(), std::declval<Complex const&>())))> : std::true_type {};
+
+// Where the fallback from complete candidates starts a candidate's root: by polish.fallback_start, or by default
+// compensated_polish's rule with polish's acceptance test.
+template <class Polish, class Real, class Complex,
+          std::enable_if_t<has_fallback_start<Polish, Real, Complex>::value, int> = 0>
+auto seed_for(Polish const& polish, std::vector<Real> const& a, Complex const& candidate, Complex const& polished,
+              Complex const& kept)
+{
+   return polish.fallback_start(a, candidate, polished, kept);
+}
+
+template <class Polish, class Real, class Complex,
+          std::enable_if_t<!has_fallback_start<Polish, Real, Complex>::value, int> = 0>
+auto seed_for(Polish const& polish, std::vector<Real> const& a, Complex const& candidate, Complex const&,
+              Complex const& kept)
+{
+   return reseeded_start(polish, a, candidate, kept);
+}
+
+// The fallbacks of finish_roots, given from_candidates() and from_circles(), which run it from the candidates or from
+// the Newton polygon's circles.
+struct fall_back_from_candidates
+{
+   template <class FromCandidates, class FromCircles>
+   auto operator()(FromCandidates from_candidates, FromCircles) const
+   {
+      return from_candidates();
+   }
+};
+
+struct fall_back_from_circles
+{
+   template <class FromCandidates, class FromCircles>
+   auto operator()(FromCandidates, FromCircles from_circles) const
+   {
+      return from_circles();
+   }
+};
 
 // The roots that finish_roots found, and whether it fell back to the Aberth iteration.
 template <class Complex>
@@ -957,13 +1037,15 @@ trimmed_coefficients<Real> prepare_coefficients(std::vector<Real> coefficients, 
 // roots of an ill-conditioned cluster as the polish does; by Horner's scheme it stops in the rounding noise, from where
 // the compensated polish took polynomial_roots' roots of T_64 near +-1 in double no closer than 6e-2.
 //
-// With complete_candidates, for candidates that are the whole multiset of roots, such as a deflation's, the fallback
-// starts from them, polished, rather than from the Newton polygon's circles, freezing those it accepts. If the polish
-// declares reseed_copies true, which suits a polish that judges more accurately than Horner's scheme, it freezes only
-// the roots kept by the merge that the polish accepts, and starts the rest from their unpolished candidates: when
-// polishing has taken two candidates to the same root, the copy then moves to a root still missing, where otherwise
-// the fallback would keep both. The root kept is the most accurate copy, frozen in place of the candidate that
-// polishing moved least, as the others were headed elsewhere.
+// fallback(from_candidates, from_circles) chooses where the fallback starts by calling one of them (see
+// fall_back_from_circles, the default). from_circles() starts it from the Newton polygon's circles. from_candidates(),
+// for candidates that are the whole multiset of roots, such as a deflation's, starts it from the candidates, each where
+// the polish's fallback_start says (see plain_polish), or from the circles if any is not finite. By default, which
+// suits a polish that judges more accurately than Horner's scheme, it freezes only the roots kept by the merge that the
+// polish accepts, and starts the rest from their unpolished candidates: when polishing has taken two candidates to the
+// same root, the copy then moves to a root still missing, where plain_polish's, which starts each from where polishing
+// took it, would keep both. The root kept is the most accurate copy, frozen in place of the candidate that polishing
+// moved least, as the others were headed elsewhere.
 //
 // Before falling back, a conjugate pair of candidates whose copies were polished to the same real root is taken for two
 // real roots, as when deflation by inaccurate roots has turned two real roots closer than Horner's scheme can separate
@@ -971,9 +1053,9 @@ trimmed_coefficients<Real> prepare_coefficients(std::vector<Real> coefficients, 
 // sum of the two. The repair is kept only if it completes the roots, so the fallback otherwise starts as it would have.
 //
 // Returns the roots, and whether it fell back.
-template <class Real, class RefineFunction, class Polish>
+template <class Real, class RefineFunction, class Polish, class FallBack = fall_back_from_circles>
 auto finish_roots(std::vector<Real> const& coefficients, std::vector<detail::complex_from_real_t<Real> > const& candidates,
-                  std::size_t zero_roots, RefineFunction refine, Polish const& polish, bool complete_candidates = false)
+                  std::size_t zero_roots, RefineFunction refine, Polish const& polish, FallBack fallback = FallBack())
 {
    using std::abs;
    using complex_type = detail::complex_from_real_t<Real>;
@@ -1114,11 +1196,6 @@ auto finish_roots(std::vector<Real> const& coefficients, std::vector<detail::com
    bool const fell_back = roots.size() != degree;
    if(fell_back)
    {
-      auto finite = [](track const& t)
-      {
-         return (BOOST_MATH_NAMESPACE::isfinite)(t.z.real()) && (BOOST_MATH_NAMESPACE::isfinite)(t.z.imag());
-      };
-      bool const seeded = complete_candidates && tracks.size() == degree && std::all_of(tracks.cbegin(), tracks.cend(), finite);
       // Polish each root, but keep the result only if it is still acceptable or no worse: near a multiple
       // root Newton's steps are noise and can move an acceptable root to an unacceptable place. (Comparing
       // residuals alone would discard good polishing of simple roots, whose residuals are both rounding.)
@@ -1129,40 +1206,44 @@ auto finish_roots(std::vector<Real> const& coefficients, std::vector<detail::com
                            polish.residual(coefficients, candidate) <= polish.residual(coefficients, z);
          return keep ? candidate : z;
       };
-      if(seeded)
+      auto from_circles = [&]()
       {
+         auto restarted = global_aberth(coefficients, polish);
+         std::transform(restarted.begin(), restarted.end(), restarted.begin(), polish_unless_worse);
+         return restarted;
+      };
+      auto finite = [](track const& t)
+      {
+         return (BOOST_MATH_NAMESPACE::isfinite)(t.z.real()) && (BOOST_MATH_NAMESPACE::isfinite)(t.z.imag());
+      };
+      auto from_candidates = [&]()
+      {
+         if(!(tracks.size() == degree && std::all_of(tracks.cbegin(), tracks.cend(), finite)))
+            return from_circles();
+         // The root that the merge kept for each candidate, NaN where it dropped the candidate.
+         Real const nan = std::numeric_limits<Real>::quiet_NaN();
+         std::vector<complex_type> kept(degree, complex_type(nan, nan));
+         for(auto const& c : found)
+            kept[c.from - tracks.begin()] = c.z;
+         auto start = [&](track const& t, complex_type const& k)
+         {
+            return seed_for(polish, coefficients, t.candidate, t.z, k);
+         };
+         std::vector<fallback_seed<complex_type> > starts(degree);
+         std::transform(tracks.cbegin(), tracks.cend(), kept.cbegin(), starts.begin(), start);
          std::vector<complex_type> seeds(degree);
          std::vector<char> frozen(degree);
-         if(reseeds_copies<Polish>::value)
-         {
-            // Each candidate, but the root kept in place of its candidate, frozen if the polish accepts it.
-            auto candidate = [](track const& t) { return t.candidate; };
-            std::transform(tracks.cbegin(), tracks.cend(), seeds.begin(), candidate);
-            for(auto const& c : found)
-            {
-               auto const k = c.from - tracks.begin();
-               seeds[k] = c.z;
-               frozen[k] = polish.acceptable(coefficients, c.z);
-            }
-         }
-         else
-         {
-            auto polished = [](track const& t) { return t.z; };
-            std::transform(tracks.cbegin(), tracks.cend(), seeds.begin(), polished);
-            auto accepted = [&](complex_type const& z) { return char(polish.acceptable(coefficients, z)); };
-            std::transform(seeds.cbegin(), seeds.cend(), frozen.begin(), accepted);
-         }
+         auto point = [](fallback_seed<complex_type> const& f) { return f.z; };
+         auto is_frozen = [](fallback_seed<complex_type> const& f) { return char(f.frozen); };
+         std::transform(starts.cbegin(), starts.cend(), seeds.begin(), point);
+         std::transform(starts.cbegin(), starts.cend(), frozen.begin(), is_frozen);
          global_aberth(coefficients, polish, seeds.begin(), frozen.cbegin());
-         roots = std::move(seeds);
          // A seed that the iteration froze where polishing left it has been polished already.
          auto unless_polished = [&](complex_type const& z, track const& t) { return z == t.z ? z : polish_unless_worse(z); };
-         std::transform(roots.begin(), roots.end(), tracks.cbegin(), roots.begin(), unless_polished);
-      }
-      else
-      {
-         roots = global_aberth(coefficients, polish);
-         std::transform(roots.begin(), roots.end(), roots.begin(), polish_unless_worse);
-      }
+         std::transform(seeds.begin(), seeds.end(), tracks.cbegin(), seeds.begin(), unless_polished);
+         return seeds;
+      };
+      roots = fallback(from_candidates, from_circles);
    }
 
    // The coefficients are real, so the roots are closed under conjugation: an inclusion disc that reaches

@@ -307,6 +307,16 @@ void test_prepare_coefficients()
    CHECK_THROW(polynomial_roots(std::vector<double>{nan, 1}), std::domain_error);
 }
 
+// A polish with only the acceptance test, which gets the default fallback_start.
+struct acceptance_only
+{
+   template <class Real, class Complex>
+   bool acceptable(std::vector<Real> const& a, Complex const& z) const
+   {
+      return boost::math::tools::plain_polish().acceptable(a, z);
+   }
+};
+
 // The hooks of finish_roots for a root finder with one candidate per root: the repair of a conjugate pair polished onto
 // one real root, kept only if it completes the roots, and the fallback that starts from the candidates. refine takes
 // Newton's steps, except that the candidates in jumps go straight to where they are sent.
@@ -314,13 +324,12 @@ void test_finish_roots_hooks()
 {
    using boost::math::tools::compensated_polish;
    using boost::math::tools::plain_polish;
+   using boost::math::tools::polynomial_roots_detail::fall_back_from_candidates;
    using boost::math::tools::polynomial_roots_detail::finish_roots;
    using boost::math::tools::polynomial_roots_detail::newton_correction;
-   using boost::math::tools::polynomial_roots_detail::reseeds_copies;
+   using boost::math::tools::polynomial_roots_detail::seed_for;
    using complex = std::complex<double>;
    using jump = std::pair<complex, complex>;
-   static_assert(reseeds_copies<compensated_polish>::value && !reseeds_copies<plain_polish>::value,
-                 "the compensated polish reseeds copies, Horner's does not");
 
    auto refine_with = [](std::vector<double> const& p, std::vector<jump> const& jumps)
    {
@@ -349,6 +358,24 @@ void test_finish_roots_hooks()
 
    // (x - 1)(x - 2), with the pair 1.5 +- 0.1i polished onto 1: the repair polishes from 2 (1.5) - 1 = 2.
    std::vector<double> const p{2, -3, 1};
+
+   // Where the fallback from the candidates starts a candidate polished to 1: the compensated polish, and by default a
+   // polish without fallback_start, restart it from the candidate where the merge dropped it, and freeze the root kept
+   // for it; Horner's starts it from 1, frozen.
+   double const nan = std::numeric_limits<double>::quiet_NaN();
+   complex const candidate(1.2, 0.1), polished(1), dropped(nan, nan);
+   auto const restarted = compensated_polish().fallback_start(p, candidate, polished, dropped);
+   CHECK_EQUAL(restarted.z, candidate);
+   CHECK_EQUAL(restarted.frozen, false);
+   auto const kept = compensated_polish().fallback_start(p, candidate, polished, polished);
+   CHECK_EQUAL(kept.z, polished);
+   CHECK_EQUAL(kept.frozen, true);
+   CHECK_EQUAL(seed_for(acceptance_only(), p, candidate, polished, dropped).z, candidate);
+   CHECK_EQUAL(seed_for(acceptance_only(), p, candidate, polished, polished).frozen, true);
+   auto const horner = plain_polish().fallback_start(p, candidate, polished, dropped);
+   CHECK_EQUAL(horner.z, polished);
+   CHECK_EQUAL(horner.frozen, true);
+
    std::vector<complex> const pair{{1.5, 0.1}, {1.5, -0.1}};
    auto const repaired = finish_roots(p, pair, 0, refine_with(p, {{pair[0], 1}, {pair[1], 1}}), plain_polish());
    CHECK_EQUAL(repaired.fell_back, false);
@@ -361,15 +388,16 @@ void test_finish_roots_hooks()
    auto const fell_back = finish_roots(p, near_one, 0, refine, plain_polish());
    CHECK_EQUAL(fell_back.fell_back, true);
    check_roots(fell_back.roots, {1, 2});
-   auto const reseeded = finish_roots(p, near_one, 0, refine, compensated_polish(), true);
+   auto const reseeded = finish_roots(p, near_one, 0, refine, compensated_polish(), fall_back_from_candidates());
    CHECK_EQUAL(reseeded.fell_back, true);
    check_roots(reseeded.roots, {1, 2});
 
-   // (x - 1)(x - 2)(x - 3), with the candidate 3.4 polished to 2.5, which is not acceptable: the seeded fallback,
-   // without reseeding, freezes 1 and 2 and iterates from 2.5.
+   // (x - 1)(x - 2)(x - 3), with the candidate 3.4 polished to 2.5, which is not acceptable: the fallback from the
+   // candidates, by plain_polish's fallback_start, freezes 1 and 2 and iterates from 2.5.
    std::vector<double> const q{-6, 11, -6, 1};
    std::vector<complex> const candidates{1, 2, 3.4};
-   auto const seeded = finish_roots(q, candidates, 0, refine_with(q, {{3.4, 2.5}}), plain_polish(), true);
+   auto const seeded = finish_roots(q, candidates, 0, refine_with(q, {{3.4, 2.5}}), plain_polish(),
+                                    fall_back_from_candidates());
    CHECK_EQUAL(seeded.fell_back, true);
    check_roots(seeded.roots, {1, 2, 3});
 }
