@@ -496,6 +496,62 @@ auto compensated_horner_derivative(BidirIt first, BidirIt last, Complex const& w
    return value_and_derivative{rounded_sum<Complex>(v.f), rounded_sum<Complex>(v.df), v.s, v.ds};
 }
 
+// Writes b_j, j = 0 ... K, the Taylor coefficients about w0 of the polynomial with the ascending coefficients in
+// [first, last), to b, by K + 1 passes of synthetic division. work is a random-access iterator to space for one value
+// per coefficient.
+template <class InputIt, class Complex, class WorkIt, class OutputIt>
+auto taylor_prefix(InputIt first, InputIt last, Complex const& w0, std::size_t K, WorkIt work, OutputIt b)
+{
+   using Real = typename std::iterator_traits<InputIt>::value_type;
+   auto to_complex = [](Real const& a) { return Complex(a); };
+   std::size_t const n = std::transform(first, last, work, to_complex) - work - 1;
+   for(std::size_t j = 0; j <= K; ++j)
+   {
+      for(std::size_t i = n; i-- > j;)
+         work[i] += w0 * work[i + 1];
+      *b++ = work[j];
+   }
+   return b;
+}
+
+// The polynomial with the ascending coefficients in [first, last), at w.
+template <class BidirIt, class Complex>
+auto horner(BidirIt first, BidirIt last, Complex const& w)
+{
+   Complex f(*--last);
+   while(last != first)
+      f = f * w + *--last;
+   return f;
+}
+
+// The Taylor coefficients b_j, j = 0 ... K (K >= 1), about w of the polynomial with the ascending coefficients in
+// [first, last), written to b, in one pass: b0 by the compensated Horner scheme, the others by Horner's scheme for the
+// derivatives. Returns sum i |a_i| |w|^(i-1), which bounds the rounding error of b1 relative to the unit roundoff.
+template <class BidirIt, class Complex, class RandomIt>
+auto compensated_taylor_prefix(BidirIt first, BidirIt last, Complex const& w, std::size_t K, RandomIt b)
+{
+   using std::abs;
+   using Real = detail::real_from_complex_t<Complex>;
+   BOOST_MATH_NAMESPACE::detail::two_product<Real> const product;
+   Real const wr = w.real(), wi = w.imag(), modulus = abs(w);
+   compensated_value<Real> f{*--last, Real(0), Real(0), Real(0)};
+   Real scale = abs(f.fr), derivative_scale = 0;
+   std::fill(b + 1, b + K + 1, Complex(0));
+   while(last != first)
+   {
+      Real const& a = *--last;
+      // b_j <- b_j w + b_(j-1), from the top so that each reads the previous b_(j-1).
+      for(std::size_t j = K; j > 1; --j)
+         b[j] = b[j] * w + b[j - 1];
+      b[1] = b[1] * w + Complex(f.fr, f.fi);
+      derivative_scale = derivative_scale * modulus + scale;
+      scale = scale * modulus + abs(a);
+      f = compensated_step(product, f, wr, wi, a).value;
+   }
+   b[0] = rounded_sum<Complex>(f);
+   return derivative_scale;
+}
+
 } // namespace polynomial_roots_detail
 
 // Polishes, the second argument of polynomial_roots: policies for evaluating the input polynomial p while the
@@ -512,6 +568,17 @@ auto compensated_horner_derivative(BidirIt first, BidirIt last, Complex const& w
 //   roots_last), the radius of a disc about it that contains a root of p, written to out, which is returned. Roots
 //   whose discs overlap are merged as copies of one root, and an isolated root whose disc reaches the real axis is
 //   made real.
+//
+// For the series steps that polish the candidates in polynomial_roots_hyper_catalan, a polish may also have the three
+// members below, each with the coefficients of a polynomial in ascending order in the random access range [first,
+// last); a polish without them gets compensated_polish's:
+//
+// - taylor_coefficients(first, last, w, b_first, b_last, scratch): the Taylor coefficients b_0, b_1, ... about w,
+//   written to the random access range [b_first, b_last), with scratch, a random access iterator to room for
+//   last - first values, if need be;
+// - value(first, last, w): the polynomial at w, for the test that a step reduces its modulus;
+// - fallback_step(w, s): where the series step from w does not reduce the modulus, the step to try next, given the
+//   Newton step s: zero if w is as close to a root as the scheme can tell, or NaN for none.
 //
 // Whatever the polish, the candidates are found by Horner's scheme, and kept only with a backward error, by Horner's
 // scheme, of at most 16 n eps.
@@ -546,6 +613,28 @@ BOOST_MATH_EXPORT struct plain_polish
       using Complex = typename std::iterator_traits<RootIt>::value_type;
       auto radius = [&](Complex const& z) { return polynomial_roots_detail::inclusion_radius(a, z); };
       return std::transform(roots_first, roots_last, out, radius);
+   }
+
+   template <class RandomIt, class Complex, class OutRandomIt, class ScratchIt>
+   void taylor_coefficients(RandomIt first, RandomIt last, Complex const& w, OutRandomIt b_first, OutRandomIt b_last,
+                            ScratchIt scratch) const
+   {
+      polynomial_roots_detail::taylor_prefix(first, last, w, b_last - b_first - 1, scratch, b_first);
+   }
+
+   template <class RandomIt, class Complex>
+   auto value(RandomIt first, RandomIt last, Complex const& w) const
+   {
+      return polynomial_roots_detail::horner(first, last, w);
+   }
+
+   // None: Horner's b1 may be rounding noise, so the Newton step is no better than the series step.
+   template <class Complex>
+   auto fallback_step(Complex const&, Complex const&) const
+   {
+      using Real = detail::real_from_complex_t<Complex>;
+      Real const nan = std::numeric_limits<Real>::quiet_NaN();
+      return Complex(nan, nan);
    }
 };
 
@@ -625,6 +714,37 @@ public:
          return std::any_of(reach_first, reach_last, overlaps) ? radius(a, *z) : r;
       };
       return std::transform(roots.cbegin(), roots.cend(), horner_radii.cbegin(), out, replace_overlapping);
+   }
+
+   // b0 by the compensated scheme, and b1 too where Horner's rounding error could reach it, as near an ill-conditioned
+   // cluster: there Horner's b1 is noise, and so is every step taken with it.
+   template <class RandomIt, class Complex, class OutRandomIt, class ScratchIt>
+   void taylor_coefficients(RandomIt first, RandomIt last, Complex const& w, OutRandomIt b_first, OutRandomIt b_last,
+                            ScratchIt) const
+   {
+      using std::abs;
+      using Real = detail::real_from_complex_t<Complex>;
+      std::size_t const n = last - first - 1;
+      auto const derivative_scale =
+         polynomial_roots_detail::compensated_taylor_prefix(first, last, w, b_last - b_first - 1, b_first);
+      if(!(abs(b_first[1]) > 16 * Real(n) * tools::epsilon<Real>() * derivative_scale))
+         b_first[1] = polynomial_roots_detail::compensated_horner_derivative(first, last, w, Real(abs(w))).df;
+   }
+
+   template <class RandomIt, class Complex>
+   auto value(RandomIt first, RandomIt last, Complex const& w) const
+   {
+      return polynomial_roots_detail::compensated_horner(first, last, w);
+   }
+
+   // b0 and b1 are accurate, so a negligible Newton step means w is as close to a root as the precision allows.
+   // Otherwise the Newton step itself may do, where the higher Taylor coefficients, from Horner's scheme, are noise.
+   template <class Complex>
+   auto fallback_step(Complex const& w, Complex const& s) const
+   {
+      using std::abs;
+      using Real = detail::real_from_complex_t<Complex>;
+      return abs(s) <= 4 * tools::epsilon<Real>() * abs(w) ? Complex(0) : s;
    }
 
 private:
