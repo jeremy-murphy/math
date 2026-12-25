@@ -554,13 +554,18 @@ auto compensated_taylor_prefix(BidirIt first, BidirIt last, Complex const& w, st
    return derivative_scale;
 }
 
-// Where the fallback from complete candidates starts a root, and whether it is frozen there (see finish_roots).
-template <class Complex>
+} // namespace polynomial_roots_detail
+
+// What a polish's fallback_start returns: where the fallback from complete candidates starts a root, and whether it is
+// frozen there (see finish_roots).
+BOOST_MATH_EXPORT template <class Complex>
 struct fallback_seed
 {
    Complex z;
    bool frozen;
 };
+
+namespace polynomial_roots_detail {
 
 // compensated_polish's fallback_start, with polish's acceptance test: the root that the merge kept for the candidate,
 // frozen if polish accepts it, or the candidate itself where the merge dropped it (kept is NaN).
@@ -668,7 +673,7 @@ BOOST_MATH_EXPORT struct plain_polish
    template <class Real, class Complex>
    auto fallback_start(std::vector<Real> const& a, Complex const&, Complex const& polished, Complex const&) const
    {
-      return polynomial_roots_detail::fallback_seed<Complex>{polished, acceptable(a, polished)};
+      return fallback_seed<Complex>{polished, acceptable(a, polished)};
    }
 };
 

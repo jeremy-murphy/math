@@ -30,6 +30,14 @@
    struct plain_polish;
    class compensated_polish;
 
+   // What a polish's fallback_start returns.
+   template <class Complex>
+   struct fallback_seed
+   {
+      Complex z;
+      bool frozen;
+   };
+
    template <class Strategy = hyper_catalan::deflation,
              class Truncation = hyper_catalan::vertex_layers,
              class Evaluation = hyper_catalan::direct_sum,
@@ -281,12 +289,11 @@ Where the strategy's fallback starts from the candidates, a polish may also have
 [variablelist
 [[`fallback_start(a, candidate, polished, kept)`]
  [Where the Aberth iteration starts the root of a candidate that polishing took to `polished`, and for which the merge
-  kept the root `kept`, which is NaN where it dropped the candidate. It returns a
-  `polynomial_roots_detail::fallback_seed<Complex>`, an aggregate of the point `z` and the `bool` `frozen`, which says
-  whether the iteration leaves the root there. a is as for the other members of `polynomial_roots`. `plain_polish`
-  starts from `polished`, frozen if it is acceptable. A polish without the member gets the rule of
-  `compensated_polish`: the candidate itself, not frozen, where the merge dropped it, and otherwise `kept`, frozen if
-  the polish's `acceptable` accepts it.]]
+  kept the root `kept`, which is NaN where it dropped the candidate. It returns a `fallback_seed<Complex>`, an
+  aggregate of the point `z` and the `bool` `frozen`, which says whether the iteration leaves the root there. a is as
+  for the other members of `polynomial_roots`. `plain_polish` starts from `polished`, frozen if it is acceptable. A
+  polish without the member gets the rule of `compensated_polish`: the candidate itself, not frozen, where the merge
+  dropped it, and otherwise `kept`, frozen if the polish's `acceptable` accepts it.]]
 ]
 
 A polish derived from `plain_polish` or `compensated_polish`, such as the `counting_polish` of `polynomial_roots`,
