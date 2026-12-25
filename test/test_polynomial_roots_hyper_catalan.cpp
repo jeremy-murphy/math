@@ -49,7 +49,10 @@ namespace detail = boost::math::tools::hyper_catalan_roots_detail;
 struct face_layers
 {
    static bool keeps(std::uintmax_t, std::uintmax_t faces, unsigned order) { return faces <= order; }
-   static std::size_t max_shape(unsigned order, std::size_t degree) { return order == 0 ? (std::min)(std::size_t(1), degree) : degree; }
+   static std::size_t max_shape(unsigned order, std::size_t degree)
+   {
+      return order == 0 ? (std::min)(std::size_t(1), degree) : degree;
+   }
 };
 
 namespace {
@@ -67,7 +70,8 @@ double public_value(detail::term_table<Real> const& table, std::size_t i, bool g
    table.tree.parts(i, std::back_inserter(parts));
    for(unsigned k : parts)
       ++m[k - 2];
-   return geode ? boost::math::geode<double>(m.begin(), m.end()) : boost::math::hyper_catalan<double>(m.begin(), m.end());
+   return geode ? boost::math::geode<double>(m.begin(), m.end())
+                : boost::math::hyper_catalan<double>(m.begin(), m.end());
 }
 
 std::size_t binomial(std::size_t n, std::size_t k)
@@ -128,8 +132,8 @@ std::complex<Real> correction(std::vector<Real> const& p, unsigned order, std::c
    return stepper.correction(p.cbegin(), p.cend(), x0);
 }
 
-// Section 8: Wallis's cubic x^3 - 2x - 5 = 0 by K(c0, c1, c2, c3) = (c0 / c1) Q(c0 c2 / c1^2, c0^2 c3 / c1^3), with Q the
-// face layers of S up to 3 faces (equation 10), or equivalently their Geode factorization (equation 12).
+// Section 8: Wallis's cubic x^3 - 2x - 5 = 0 by K(c0, c1, c2, c3) = (c0 / c1) Q(c0 c2 / c1^2, c0^2 c3 / c1^3), with Q
+// the face layers of S up to 3 faces (equation 10), or equivalently their Geode factorization (equation 12).
 template <class Evaluation>
 void test_wallis_bootstrapping()
 {
@@ -156,7 +160,8 @@ void test_wallis_bootstrapping()
    // In exact arithmetic that step's error is that of the truncation, of order (5e-5)^5.
    x0 = cpp_complex_50(cpp_bin_float_50("2.0945"));
    auto x1 = x0 + stepper.correction(wallis50.cbegin(), wallis50.cend(), x0);
-   CHECK_LE(abs(x1.real() - cpp_bin_float_50("2.09455148154232659148238654057930296385730610562823918030")), cpp_bin_float_50(1e-19));
+   CHECK_LE(abs(x1.real() - cpp_bin_float_50("2.09455148154232659148238654057930296385730610562823918030")),
+            cpp_bin_float_50(1e-19));
 }
 
 // Under face layers the direct sum and the Geode factorization are the same polynomial in the t_k. Far from a root
@@ -167,7 +172,8 @@ void test_forms_agree()
    using Complex = boost::multiprecision::cpp_complex_50;
    std::vector<std::vector<Real> > polynomials = {
       {-5, -2, 0, 1}, {1, -6, 0, 8}, {3, -1, 2, -4, 1, Real(1) / 2}, {1, 2, 3, 4, 5, 6, 7}};
-   std::vector<Complex> points = {Complex(Real("0.1")), Complex(Real("0.3"), Real("0.2")), Complex(Real("-0.2"), Real("0.05")), Complex(Real(2))};
+   std::vector<Complex> points = {Complex(Real("0.1")), Complex(Real("0.3"), Real("0.2")),
+                                  Complex(Real("-0.2"), Real("0.05")), Complex(Real(2))};
    for(auto const& p : polynomials)
       for(unsigned N = 0; N < 5; ++N)
       {
@@ -193,9 +199,11 @@ void test_classical_steps()
       detail::series_stepper<double, hc::vertex_layers, Evaluation> newton(0, 3), chebyshev(1, 3);
       std::complex<double> x0(x);
       double expected = x - f / df;
-      CHECK_LE(std::abs(newton.correction(p.cbegin(), p.cend(), x0) + x0 - expected), 8 * std::numeric_limits<double>::epsilon());
+      CHECK_LE(std::abs(newton.correction(p.cbegin(), p.cend(), x0) + x0 - expected),
+               8 * std::numeric_limits<double>::epsilon());
       expected = x - (f / df) * (1 + f * ddf / (2 * df * df));
-      CHECK_LE(std::abs(chebyshev.correction(p.cbegin(), p.cend(), x0) + x0 - expected), 8 * std::numeric_limits<double>::epsilon());
+      CHECK_LE(std::abs(chebyshev.correction(p.cbegin(), p.cend(), x0) + x0 - expected),
+               8 * std::numeric_limits<double>::epsilon());
    }
 }
 
@@ -205,8 +213,8 @@ void test_convergence_order()
 {
    using Real = boost::multiprecision::cpp_bin_float_100;
    using Complex = boost::multiprecision::cpp_complex_100;
-   // Wallis's cubic has its real root outside the unit disc, where the step works on the reversed polynomial; 8x^3 - 6x + 1
-   // has one inside it.
+   // Wallis's cubic has its real root outside the unit disc, where the step works on the reversed polynomial;
+   // 8x^3 - 6x + 1 has one inside it.
    std::vector<std::vector<Real> > polynomials{{-5, -2, 0, 1}, {1, -6, 0, 8}, {-Real(1) / 2, 1, 0, 0, 0, 1}};
    std::vector<Real> starts{Real(2), Real("0.17"), Real("0.47")};
    for(std::size_t j = 0; j < polynomials.size(); ++j)
@@ -242,12 +250,14 @@ void test_refine()
    CHECK_LE(stepper.iterations() - before, std::uintmax_t(4));
    // The complex pair -1.0472757407711633 +- 1.1359398106897... i.
    root = stepper.refine(wallis.cbegin(), wallis.cend(), std::complex<double>(-1, 1));
-   CHECK_LE(std::abs(detail::horner(wallis.cbegin(), wallis.cend(), root)), 32 * std::numeric_limits<double>::epsilon());
+   CHECK_LE(std::abs(detail::horner(wallis.cbegin(), wallis.cend(), root)),
+            32 * std::numeric_limits<double>::epsilon());
    CHECK_LE(std::abs(root + std::conj(root) + 2.0945514815423265915), 8 * std::numeric_limits<double>::epsilon());
    // From the paper's failed start x = 0 the iterates stay real and stall near the critical point -sqrt(2/3), where |p|
    // is least on the real line; off the axis the damped steps descend to a root.
    root = stepper.refine(wallis.cbegin(), wallis.cend(), std::complex<double>(0, 0.5));
-   CHECK_LE(std::abs(detail::horner(wallis.cbegin(), wallis.cend(), root)), 64 * std::numeric_limits<double>::epsilon());
+   CHECK_LE(std::abs(detail::horner(wallis.cbegin(), wallis.cend(), root)),
+            64 * std::numeric_limits<double>::epsilon());
 }
 
 // The whole solver: the cases of test_polynomial_roots.cpp, held to the same acceptance test.
@@ -269,7 +279,8 @@ double backward_error(std::vector<double> const& p, std::complex<double> z)
    return std::abs(value) / (std::max)(scale, (std::numeric_limits<double>::min)());
 }
 
-void check_residuals(std::vector<double> const& p, std::vector<std::complex<double> > const& roots, double tolerance = 1e-12)
+void check_residuals(std::vector<double> const& p, std::vector<std::complex<double> > const& roots,
+                     double tolerance = 1e-12)
 {
    CHECK_EQUAL(roots.size() + 1, p.size());
    for(auto root : roots)
@@ -324,11 +335,11 @@ std::vector<double> polynomial_from_multiple_roots(std::vector<std::pair<double,
 
 // Test polynomials from the literature on polynomial root finding.
 
-// The Mandelbrot polynomial p_k, with p_0 = 1 and p_{j+1} = z p_j^2 + 1, of degree 2^k - 1, from the tests of D. A. Bini
-// and G. Fiorentino, "Design, analysis, and implementation of a multiprecision polynomial rootfinder", Numer. Algorithms
-// 23 (2000), 127-173. Its roots are the centres c != 0 of the components of the Mandelbrot set whose period divides
-// k + 1, so it has one real root fewer than there are real centres of those periods: 7 for k = 5, 9 for k = 6 and 19 for
-// k = 7. Its coefficients are exact in double up to k = 6.
+// The Mandelbrot polynomial p_k, with p_0 = 1 and p_{j+1} = z p_j^2 + 1, of degree 2^k - 1, from the tests of
+// D. A. Bini and G. Fiorentino, "Design, analysis, and implementation of a multiprecision polynomial rootfinder",
+// Numer. Algorithms 23 (2000), 127-173. Its roots are the centres c != 0 of the components of the Mandelbrot set whose
+// period divides k + 1, so it has one real root fewer than there are real centres of those periods: 7 for k = 5, 9 for
+// k = 6 and 19 for k = 7. Its coefficients are exact in double up to k = 6.
 template <class Real>
 std::vector<Real> mandelbrot(int k)
 {
@@ -349,8 +360,8 @@ std::vector<Real> mandelbrot(int k)
 }
 
 // The truncated exponential, sum_k z^k / k!, from K.-C. Toh and L. N. Trefethen, "Pseudozeros of polynomials and
-// pseudospectra of companion matrices", Numer. Math. 68 (1994), 403-425. Its coefficients span 158 orders of magnitude at
-// degree 100.
+// pseudospectra of companion matrices", Numer. Math. 68 (1994), 403-425. Its coefficients span 158 orders of magnitude
+// at degree 100.
 std::vector<double> truncated_exponential(int n)
 {
    std::vector<double> p(n + 1);
@@ -386,9 +397,9 @@ std::vector<double> mignotte(int n, double a)
    return p;
 }
 
-// Kameny's polynomial (c^2 z^2 - 3)^2 + c^2 z^9, from Bini and Fiorentino (above): two real roots near -sqrt(3) / c, about
-// 7 c^(-9/2) apart, a complex pair near sqrt(3) / c with imaginary parts of that order, and five more roots, one of them
-// real.
+// Kameny's polynomial (c^2 z^2 - 3)^2 + c^2 z^9, from Bini and Fiorentino (above): two real roots near -sqrt(3) / c,
+// about 7 c^(-9/2) apart, a complex pair near sqrt(3) / c with imaginary parts of that order, and five more roots, one
+// of them real.
 std::vector<double> kameny(double c)
 {
    std::vector<double> p(10);
@@ -399,12 +410,12 @@ std::vector<double> kameny(double c)
    return p;
 }
 
-// The test polynomials from the literature other than the Mandelbrot polynomials, at moderate degree. Besides those above,
-// the multiple roots (x - 1)^20 (x - 2)^15 (x - 3)^10 (x - 4)^5 and (x - 0.9)^18 (x - 1)^10 (x - 1.1)^16, from Sections 4.6
-// and 3.6.2 of Z. Zeng, "Computing multiple roots of inexact polynomials", Math. Comp. 74 (2005), 869-903, and from Table 2
-// of J. L. Aurentz, T. Mach, R. Vandebril and D. S. Watkins, "Fast and backward stable computation of roots of
-// polynomials", SIAM J. Matrix Anal. Appl. 36 (2015), 942-973, the reverse Wilkinson polynomial, with roots 1, 1/2, ...,
-// 1/20, and the roots 2^k - 3, k = -10 ... 9, which crowd towards -3.
+// The test polynomials from the literature other than the Mandelbrot polynomials, at moderate degree. Besides those
+// above, the multiple roots (x - 1)^20 (x - 2)^15 (x - 3)^10 (x - 4)^5 and (x - 0.9)^18 (x - 1)^10 (x - 1.1)^16, from
+// Sections 4.6 and 3.6.2 of Z. Zeng, "Computing multiple roots of inexact polynomials", Math. Comp. 74 (2005), 869-903,
+// and from Table 2 of J. L. Aurentz, T. Mach, R. Vandebril and D. S. Watkins, "Fast and backward stable computation of
+// roots of polynomials", SIAM J. Matrix Anal. Appl. 36 (2015), 942-973, the reverse Wilkinson polynomial, with roots
+// 1, 1/2, ..., 1/20, and the roots 2^k - 3, k = -10 ... 9, which crowd towards -3.
 std::vector<std::vector<double> > literature_polynomials()
 {
    std::vector<int> integers(20);
@@ -430,8 +441,8 @@ void test_solver(unsigned order, bool high_degree)
    auto solve = [order](std::vector<double> const& p)
    {
       std::vector<std::complex<double> > roots;
-      boost::math::tools::polynomial_roots_hyper_catalan<Strategy, Truncation, Evaluation>(p.begin(), p.end(),
-                                                                                         std::back_inserter(roots), order);
+      boost::math::tools::polynomial_roots_hyper_catalan<Strategy, Truncation, Evaluation>(
+         p.begin(), p.end(), std::back_inserter(roots), order);
       return roots;
    };
    const double eps = std::numeric_limits<double>::epsilon();
@@ -539,11 +550,11 @@ void test_solver(unsigned order, bool high_degree)
          }
       }
 
-   // Chebyshev polynomials: from about T_40 in double the roots near +-1 are closer than Horner's scheme can tell apart,
-   // so merging copies leaves too few and the fallback runs. Each root must pass the acceptance test, and every root must
-   // be real (the test of whether a real point is a root, below, must not turn real roots into conjugate pairs): up to
-   // T_40, and beyond for deflation, whose fallback the compensated polish lets find each root of the cluster. The seeds'
-   // fallback starts afresh, by Horner's scheme, and can find one root twice.
+   // Chebyshev polynomials: from about T_40 in double the roots near +-1 are closer than Horner's scheme can tell
+   // apart, so merging copies leaves too few and the fallback runs. Each root must pass the acceptance test, and every
+   // root must be real (the test of whether a real point is a root, below, must not turn real roots into conjugate
+   // pairs): up to T_40, and beyond for deflation, whose fallback the compensated polish lets find each root of the
+   // cluster. The seeds' fallback starts afresh, by Horner's scheme, and can find one root twice.
    for(int n : {30, 40, 50, 60})
    {
       auto t = chebyshev(n);
@@ -556,8 +567,8 @@ void test_solver(unsigned order, bool high_degree)
 
    // (z - 1)^4 + 2^-51 has no real roots: four at 1 + 1.45e-4 exp(i pi (2k + 1) / 4). Near 1 the rounding error in
    // evaluating it in double is up to twice its value, so the region where the backward error is acceptable is wider
-   // than the cluster. On the real axis the polynomial is positive, with its minimum 2^-51 at 1, and is computed as zero
-   // nearby: deflation, seeded there, used to take such points as two real roots and then the rest of the cluster
+   // than the cluster. On the real axis the polynomial is positive, with its minimum 2^-51 at 1, and is computed as
+   // zero nearby: deflation, seeded there, used to take such points as two real roots and then the rest of the cluster
    // collapsed, all within 6e-5 of 1. A real point is a root only if the polynomial changes sign around it, so every
    // strategy must return two conjugate pairs, not collapsed onto the centre of the cluster.
    std::vector<double> perturbed{1.0000000000000004, -4, 6, -4, 1};
@@ -575,8 +586,8 @@ void test_solver(unsigned order, bool high_degree)
    // The test polynomials from the literature: every root passes the acceptance test. The Mandelbrot polynomial p_5 and
    // Mignotte's and Kameny's polynomials have exact coefficients, so their real roots are known, and every strategy
    // returns them as real. Only the accuracy of the default and of newton_polygon_seeds is checked (in test_polish):
-   // deflation can still find one root twice and miss another, by 0.034, on the roots 2^j - 3, with the Geode evaluation
-   // at order 2, or with -mfma -ffp-contract=fast on x86-64, the face layers at order 3.
+   // deflation can still find one root twice and miss another, by 0.034, on the roots 2^j - 3, with the Geode
+   // evaluation at order 2, or with -mfma -ffp-contract=fast on x86-64, the face layers at order 3.
    auto literature = literature_polynomials();
    literature.push_back(mandelbrot<double>(5));
    literature.push_back(mandelbrot<double>(6));
@@ -689,8 +700,8 @@ void test_solver_multiprecision(unsigned order)
    using D = boost::multiprecision::cpp_dec_float_50;
    std::vector<D> two_dec{-2, 0, 1};
    std::vector<boost::math::tools::detail::complex_from_real_t<D> > dec_roots;
-   boost::math::tools::polynomial_roots_hyper_catalan<Strategy, Truncation, Evaluation>(two_dec.begin(), two_dec.end(),
-                                                                                      std::back_inserter(dec_roots), order);
+   boost::math::tools::polynomial_roots_hyper_catalan<Strategy, Truncation, Evaluation>(
+      two_dec.begin(), two_dec.end(), std::back_inserter(dec_roots), order);
    for(auto const& z : dec_roots)
       CHECK_LE(D(abs(abs(z.real()) - sqrt(D(2)))), 16 * std::numeric_limits<D>::epsilon());
 
@@ -721,10 +732,10 @@ void test_solver_combination(bool high_degree)
 
 // Lengthened steps (see series_stepper::extend). Near the origin the truncated exponential behaves like e^z, on which
 // every Newton step is -1, while its roots lie between 0.28 n and n: without them the search crawled, every refine at
-// degree 50 taking its 64 steps (78 per root), and the deflated roots were then poor enough to need the fallback. And not
-// in the polish: Kameny's polynomial with c = 1000 has a pair of real roots 2e-13 apart, which looks like a double root
-// from deflation's candidates either side of it, and lengthened steps took both to the same root, again needing the
-// fallback.
+// degree 50 taking its 64 steps (78 per root), and the deflated roots were then poor enough to need the fallback. And
+// not in the polish: Kameny's polynomial with c = 1000 has a pair of real roots 2e-13 apart, which looks like a double
+// root from deflation's candidates either side of it, and lengthened steps took both to the same root, again needing
+// the fallback.
 // The lengthening is triggered by m alone: at order 3 the series step covers only 2% of the distance to the truncated
 // exponential's roots yet cuts |p| eightfold, so a test on that missed it.
 void test_lengthened_steps()
@@ -854,8 +865,8 @@ void test_polish()
       wilkinson_polynomial.begin(), wilkinson_polynomial.end(), std::back_inserter(plain));
    check_residuals(wilkinson_polynomial, plain, 16 * 15 * eps);
 
-   // The test polynomials from the literature, against the roots of the same coefficients in 50 digits: every root found
-   // to within the tolerance, relative, and the real roots returned as real.
+   // The test polynomials from the literature, against the roots of the same coefficients in 50 digits: every root
+   // found to within the tolerance, relative, and the real roots returned as real.
    auto check_against_wide = [&](auto const& solver, std::vector<double> const& p, double tolerance)
    {
       auto roots = solver(p);
@@ -870,33 +881,36 @@ void test_polish()
          auto nearest = std::accumulate(roots.cbegin(), roots.cend(), std::numeric_limits<double>::infinity(), closer);
          CHECK_LE(nearest, tolerance * std::abs(root));
       }
-      CHECK_EQUAL(std::count_if(roots.cbegin(), roots.cend(), is_real), std::count_if(exact.cbegin(), exact.cend(), is_real));
+      CHECK_EQUAL(std::count_if(roots.cbegin(), roots.cend(), is_real),
+                  std::count_if(exact.cbegin(), exact.cend(), is_real));
       return roots;
    };
    for(auto const& p : literature_polynomials())
       check_against_wide(solve, p, 4 * eps);
-   // The Mandelbrot polynomials p_5 and p_6 have exact coefficients, so their roots are those of the 50-digit solve. The
-   // real roots of p_6 near -2 have condition numbers near 1e16, where the compensated scheme's error, about the
-   // condition number times (2n eps)^2, is 3e-11; elsewhere it finds every root to 4 eps. And all 9 real roots are real.
+   // The Mandelbrot polynomials p_5 and p_6 have exact coefficients, so their roots are those of the 50-digit solve.
+   // The real roots of p_6 near -2 have condition numbers near 1e16, where the compensated scheme's error, about the
+   // condition number times (2n eps)^2, is 3e-11; elsewhere it finds every root to 4 eps. And all 9 real roots are
+   // real.
    check_against_wide(solve, mandelbrot<double>(5), 4 * eps);
    auto mandelbrot_6 = check_against_wide(solve, mandelbrot<double>(6), 1e-10);
    CHECK_EQUAL(std::count_if(mandelbrot_6.cbegin(), mandelbrot_6.cend(), is_real),
                std::ptrdiff_t(9));
    // newton_polygon_seeds, whose candidates are not every root, so that its fallback starts afresh, by the compensated
-   // scheme too: with Horner's scheme there, the polish then took two roots to one and missed a neighbour, by up to 0.55
-   // on L_40, Zeng's polynomials, p_6 and the truncated exponential of degree 100.
+   // scheme too: with Horner's scheme there, the polish then took two roots to one and missed a neighbour, by up to
+   // 0.55 on L_40, Zeng's polynomials, p_6 and the truncated exponential of degree 100.
    auto seeds = [](std::vector<double> const& p)
    {
       std::vector<std::complex<double> > roots;
-      boost::math::tools::polynomial_roots_hyper_catalan<hc::newton_polygon_seeds>(p.begin(), p.end(), std::back_inserter(roots));
+      boost::math::tools::polynomial_roots_hyper_catalan<hc::newton_polygon_seeds>(
+         p.begin(), p.end(), std::back_inserter(roots));
       return roots;
    };
    for(auto const& p : literature_polynomials())
       check_against_wide(seeds, p, 4 * eps);
    check_against_wide(seeds, mandelbrot<double>(6), 1e-10);
    check_against_wide(seeds, truncated_exponential(100), 4 * eps);
-   // The coefficients of p_7, up to 3e21, are exact in 50 digits but not in double, where rounding them leaves as few as
-   // one of its 19 real roots: in 50 digits every one is returned as real.
+   // The coefficients of p_7, up to 3e21, are exact in 50 digits but not in double, where rounding them leaves as few
+   // as one of its 19 real roots: in 50 digits every one is returned as real.
    auto wide_mandelbrot = mandelbrot<cpp_bin_float_50>(7);
    std::vector<C> mandelbrot_roots;
    boost::math::tools::polynomial_roots_hyper_catalan(wide_mandelbrot.begin(), wide_mandelbrot.end(),

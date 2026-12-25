@@ -74,7 +74,8 @@ template <class Keep>
 class shape_tree_builder
 {
 public:
-   shape_tree_builder(shape_tree& tree, unsigned max_shape, Keep keep) : tree_(tree), max_shape_(max_shape), keep_(keep) {}
+   shape_tree_builder(shape_tree& tree, unsigned max_shape, Keep keep)
+      : tree_(tree), max_shape_(max_shape), keep_(keep) {}
 
    void build()
    {
@@ -84,7 +85,8 @@ public:
    }
 
 private:
-   void push(std::size_t parent, unsigned shape, unsigned run, std::uintmax_t vertices, std::uintmax_t edges, std::uintmax_t faces)
+   void push(std::size_t parent, unsigned shape, unsigned run, std::uintmax_t vertices, std::uintmax_t edges,
+             std::uintmax_t faces)
    {
       tree_.parent.push_back(parent);
       tree_.subtree_end.push_back(0);
@@ -150,7 +152,8 @@ auto hyper_catalan_numbers(shape_tree const& tree, OutputIt out)
 //
 //    G_b = sum_n sum_{a <= c} P_n(a) G_(c - a),   P_n(a) = sum_{j < n} [t^a] S^j,
 //
-// where [t^a] S^j = j (j + E - 2)! / ((j + V - 2)! a!) for a != [], so [t^a] S^(j+1) / [t^a] S^j = (j + 1)(j + E - 1) / (j (j + V - 1)).
+// where [t^a] S^j = j (j + E - 2)! / ((j + V - 2)! a!) for a != [], so
+// [t^a] S^(j+1) / [t^a] S^j = (j + 1)(j + E - 1) / (j (j + V - 1)).
 template <class Real, class OutputIt>
 auto geode_numbers(shape_tree const& tree, OutputIt out)
 {
@@ -229,7 +232,8 @@ auto geode_numbers(shape_tree const& tree, OutputIt out)
             }
             auto a = index.find(a_parts);
             auto rest = index.find(rest_parts);
-            BOOST_MATH_ASSERT_MSG(a != index.end() && rest != index.end(), "The truncation must keep a set of types closed under removing faces.");
+            BOOST_MATH_ASSERT_MSG(a != index.end() && rest != index.end(),
+                                  "The truncation must keep a set of types closed under removing faces.");
             value += P(n, a->second) * G[rest->second];
             std::size_t s = 0;
             for(; s < c.size(); ++s)
@@ -257,7 +261,8 @@ struct term_table
 {
    shape_tree tree;
    std::vector<Real> coefficient;
-   unsigned max_shape = 1; // the largest k with a t_k in the table; a step needs the Taylor coefficients b_0 ... b_max_shape
+   // The largest k with a t_k in the table; a step needs the Taylor coefficients b_0 ... b_max_shape.
+   unsigned max_shape = 1;
 };
 
 // sum_i coefficient[i] t^(type of node i), skipping the subtrees of shapes above max_shape: their t_k are zero. t[k] is
@@ -307,8 +312,8 @@ BOOST_MATH_EXPORT struct vertex_layers
 //    template <class Real, class Truncation> static term_table<Real> build(unsigned order, std::size_t degree);
 //    template <class Real, class RandomIt, class ScratchIt>
 //    static Complex evaluate(term_table<Real> const&, RandomIt t, std::size_t max_shape, ScratchIt scratch);
-// where t is a random-access iterator with t[k] = t_k for 2 <= k <= max_shape, Complex is its value type, and scratch is a
-// random-access iterator to space for one value per node of the table's tree.
+// where t is a random-access iterator with t[k] = t_k for 2 <= k <= max_shape, Complex is its value type, and scratch
+// is a random-access iterator to space for one value per node of the table's tree.
 
 // S = sum_m C_m t^m over the kept types (equation 10).
 BOOST_MATH_EXPORT struct direct_sum
@@ -318,7 +323,9 @@ BOOST_MATH_EXPORT struct direct_sum
    {
       hyper_catalan_roots_detail::term_table<Real> table;
       table.max_shape = Truncation::max_shape(order, degree);
-      auto kept = [order](std::uintmax_t vertices, std::uintmax_t faces) { return Truncation::keeps(vertices, faces, order); };
+      auto kept = [order](std::uintmax_t vertices, std::uintmax_t faces) {
+         return Truncation::keeps(vertices, faces, order);
+      };
       table.tree = hyper_catalan_roots_detail::make_shape_tree(table.max_shape, kept);
       hyper_catalan_roots_detail::hyper_catalan_numbers<Real>(table.tree, std::back_inserter(table.coefficient));
       return table;
@@ -333,8 +340,8 @@ BOOST_MATH_EXPORT struct direct_sum
 };
 
 // S = 1 + S1 G, with S1 = t2 + t3 + ... and G the Geode (Theorem 12, equation 12), over the types g for which g + e_2
-// is kept. Under the paper's truncation by faces this is exactly the direct sum; under vertex_layers it adds terms beyond
-// the order.
+// is kept. Under the paper's truncation by faces this is exactly the direct sum; under vertex_layers it adds terms
+// beyond the order.
 BOOST_MATH_EXPORT struct geode_factorization
 {
    template <class Real, class Truncation>
@@ -513,13 +520,14 @@ public:
       return {lengthen(w1, lengthened), step_outcome::moved};
    }
 
-   // The step from w0 to w1, at which |p| is f1, lengthened where it heads for several roots at once. Far from every root a
-   // step heads for about m of them, where m = |b1^2 / (b1^2 - 2 b0 b2)| from the Taylor coefficients at w0 (Ostrowski's
-   // and Schroeder's estimate of the multiplicity), and covers only about 1/m of the distance to them: on e^z, where m is
-   // unbounded, every Newton step is -1, and so it is near the origin on the truncated exponential sum z^k / k!, whose
-   // roots lie between 0.28 n and n. So where m > 2, this tries m times the step (Schroeder's), halving down to twice it,
-   // then doubles it while |p| keeps falling. Near a simple root m is about 1, so the cost there is computing m. The test is on m alone: how much the step cut |p| does not tell
-   // the two apart, as a step of higher order that covers only 2% of the distance to 100 roots still cuts |p| eightfold.
+   // The step from w0 to w1, at which |p| is f1, lengthened where it heads for several roots at once. Far from every
+   // root a step heads for about m of them, where m = |b1^2 / (b1^2 - 2 b0 b2)| from the Taylor coefficients at w0
+   // (Ostrowski's and Schroeder's estimate of the multiplicity), and covers only about 1/m of the distance to them: on
+   // e^z, where m is unbounded, every Newton step is -1, and so it is near the origin on the truncated exponential sum
+   // z^k / k!, whose roots lie between 0.28 n and n. So where m > 2, this tries m times the step (Schroeder's), halving
+   // down to twice it, then doubles it while |p| keeps falling. Near a simple root m is about 1, so the cost there is
+   // computing m. The test is on m alone: how much the step cut |p| does not tell the two apart, as a step of higher
+   // order that covers only 2% of the distance to 100 roots still cuts |p| eightfold.
    template <class RandomIt, class Steps>
    auto extend(RandomIt first, RandomIt last, complex_type const& w0, complex_type const& w1, Real const& f1,
                Steps const& steps) const
@@ -592,8 +600,8 @@ private:
       complex_type s, S;
    };
 
-   // The terms at w0 for the polynomial with the ascending coefficients in [first, last): both NaN if b1 = 0 (or b0 = 0,
-   // when w0 is a root), or either is not finite.
+   // The terms at w0 for the polynomial with the ascending coefficients in [first, last): both NaN if b1 = 0 (or
+   // b0 = 0, when w0 is a root), or either is not finite.
    template <class RandomIt, class Steps>
    correction_terms series(RandomIt first, RandomIt last, complex_type const& w0, Steps const& steps) const
    {
@@ -648,8 +656,8 @@ private:
    mutable std::uintmax_t iterations_ = 0;
 };
 
-// Writes the roots of the linear or quadratic polynomial with the ascending coefficients in [first, last) to out, by the
-// stable formulas. They are polished against the input polynomial later.
+// Writes the roots of the linear or quadratic polynomial with the ascending coefficients in [first, last) to out, by
+// the stable formulas. They are polished against the input polynomial later.
 template <class RandomIt, class OutputIt>
 auto small_roots(RandomIt first, RandomIt last, OutputIt out)
 {
@@ -743,8 +751,8 @@ auto deflate_quadratic(RandomIt first, RandomIt last, Real const& beta, Real con
 }
 
 // p(y) / sum |a_i| |y|^i for the polynomial p with the real ascending coefficients a_i in [first, last): its scaled
-// residual at the real point y, with the sign of p(y). For |y| > 1 it is computed from the reversed coefficients at 1/y,
-// so nothing overflows.
+// residual at the real point y, with the sign of p(y). For |y| > 1 it is computed from the reversed coefficients at
+// 1/y, so nothing overflows.
 template <class RandomIt, class Real>
 auto signed_scaled_value(RandomIt first, RandomIt last, Real const& y)
 {
@@ -757,7 +765,8 @@ auto signed_scaled_value(RandomIt first, RandomIt last, Real const& y)
    };
    std::pair<Real, Real> const zero(Real(0), Real(0));
    auto sum = reversed ? std::accumulate(first, last, zero, step)
-                       : std::accumulate(std::make_reverse_iterator(last), std::make_reverse_iterator(first), zero, step);
+                       : std::accumulate(std::make_reverse_iterator(last), std::make_reverse_iterator(first),
+                                         zero, step);
    // The reversed polynomial at 1/y is y^-n p(y).
    if(reversed && y < 0 && (last - first) % 2 == 0)
       sum.first = -sum.first;
@@ -765,10 +774,10 @@ auto signed_scaled_value(RandomIt first, RandomIt last, Real const& y)
 }
 
 // Whether the polynomial with the real ascending coefficients in [first, last) changes sign around x, as it must at a
-// real root of odd multiplicity. The signs are compared at x - d and x + d for the smallest d = 4^k * 4 eps |x| at which
-// neither passes the acceptance test, so that rounding cannot have decided them. A real point around which it does not
-// change sign is a minimum of its modulus on the real axis, below the rounding level, near non-real roots. If no such d
-// is found within 64 steps, it returns true.
+// real root of odd multiplicity. The signs are compared at x - d and x + d for the smallest d = 4^k * 4 eps |x| at
+// which neither passes the acceptance test, so that rounding cannot have decided them. A real point around which it
+// does not change sign is a minimum of its modulus on the real axis, below the rounding level, near non-real roots. If
+// no such d is found within 64 steps, it returns true.
 template <class RandomIt, class Real>
 auto changes_sign_around(RandomIt first, RandomIt last, Real const& x)
 {
@@ -817,20 +826,21 @@ namespace hyper_catalan {
 // Strategies: how all the roots are found. A strategy supplies
 //    template <class RandomIt, class Stepper, class OutputIt>
 //    static OutputIt candidates(RandomIt first, RandomIt last, Stepper const& stepper, OutputIt out);
-// given the ascending coefficients a in [first, last), with a_0 != 0 and a_n != 0, writing approximations to the n roots
-// to out and returning it. Its candidates are then polished
-// against a with stepper.refine, evaluating p as the polish says, and accepted, merged or replaced by the same rules as
-// polynomial_roots. When merging copies leaves too few roots (as it does for the distinct roots of an ill-conditioned
-// cluster), the Aberth fallback starts from the Newton polygon's circles, unless the strategy supplies
+// given the ascending coefficients a in [first, last), with a_0 != 0 and a_n != 0, writing approximations to the n
+// roots to out and returning it. Its candidates are then polished against a with stepper.refine, evaluating p as the
+// polish says, and accepted, merged or replaced by the same rules as polynomial_roots. When merging copies leaves too
+// few roots (as it does for the distinct roots of an ill-conditioned cluster), the Aberth fallback starts from the
+// Newton polygon's circles, unless the strategy supplies
 //    template <class FromCandidates, class FromCircles>
 //    static auto fallback(FromCandidates from_candidates, FromCircles from_circles);
 // which returns from_candidates() to start it from the candidates instead, for candidates that are the whole multiset
 // of roots, so that no root can appear twice by accident, or from_circles() (see finish_roots).
 
-// The paper's bootstrapping (Section 8), applied root by root. Seed at the smallest roots: on the first edge (0, j) of the
-// Newton polygon, at 0 when j = 1, which is the paper's series zero, and otherwise at the dominant binomial's root. Refine
-// with series steps; if that fails, rotate the seed off the real axis and try again. Then divide the root out: a real
-// root by x - r, a non-real one with its conjugate by a real quadratic, forward or backward as suits the root's size.
+// The paper's bootstrapping (Section 8), applied root by root. Seed at the smallest roots: on the first edge (0, j) of
+// the Newton polygon, at 0 when j = 1, which is the paper's series zero, and otherwise at the dominant binomial's root.
+// Refine with series steps; if that fails, rotate the seed off the real axis and try again. Then divide the root out: a
+// real root by x - r, a non-real one with its conjugate by a real quadratic, forward or backward as suits the root's
+// size.
 BOOST_MATH_EXPORT struct deflation
 {
    static constexpr unsigned max_attempts = 8;
@@ -878,7 +888,8 @@ BOOST_MATH_EXPORT struct deflation
          {
             complex_type seed = attempt == 0 && j == 1
                ? complex_type(0)
-               : hcd::polar_point(r, Real(angle + Real(attempt) * 2 * BOOST_MATH_NAMESPACE::constants::pi<Real>() * golden / Real(j)));
+               : hcd::polar_point(r, Real(angle + Real(attempt) * 2 * BOOST_MATH_NAMESPACE::constants::pi<Real>()
+                                                  * golden / Real(j)));
             auto const z = stepper.refine(w.cbegin(), w.cend(), seed);
             if(!hcd::is_finite(z))
                continue;
@@ -936,15 +947,15 @@ BOOST_MATH_EXPORT struct deflation
             *out++ = z;
             *out++ = complex_type(z.real(), Real(-z.imag()));
             quotient.resize(n - 1);
-            hcd::deflate_quadratic(w.begin(), w.end(), Real(-2 * z.real()), Real(z.real() * z.real() + z.imag() * z.imag()),
-                                   forward, quotient.begin());
+            hcd::deflate_quadratic(w.begin(), w.end(), Real(-2 * z.real()),
+                                   Real(z.real() * z.real() + z.imag() * z.imag()), forward, quotient.begin());
             w.swap(quotient);
          }
       }
       if(w.size() == 3)
       {
-         // The last two roots, of the deflated quadratic. Two real roots at which the input changes sign at neither come
-         // from deflating by inaccurate roots of a cluster; refine a conjugate pair on the input instead.
+         // The last two roots, of the deflated quadratic. Two real roots at which the input changes sign at neither
+         // come from deflating by inaccurate roots of a cluster; refine a conjugate pair on the input instead.
          complex_type two[2];
          hcd::small_roots(w.begin(), w.end(), two);
          auto spurious = [&](complex_type const& z) {
@@ -968,9 +979,9 @@ BOOST_MATH_EXPORT struct deflation
    }
 };
 
-// One seed per root, on the circles of the Newton polygon: for an edge from a_i to a_j, j - i seeds at the edge's radius
-// and at the angles of the roots of a_i + a_j x^(j - i), turned by rotation() of the spacing so that no seed of a real
-// polynomial sits on the real axis unless the binomial puts it there exactly. Each seed is refined on the input
+// One seed per root, on the circles of the Newton polygon: for an edge from a_i to a_j, j - i seeds at the edge's
+// radius and at the angles of the roots of a_i + a_j x^(j - i), turned by rotation() of the spacing so that no seed of
+// a real polynomial sits on the real axis unless the binomial puts it there exactly. Each seed is refined on the input
 // polynomial; seeds that reach the same root are merged afterwards, and missing roots trigger the Aberth fallback.
 BOOST_MATH_EXPORT struct newton_polygon_seeds
 {
@@ -1074,7 +1085,8 @@ template <class Strategy, class Truncation, class Evaluation, class Polish, clas
 auto solve(InputIt first, InputIt last, OutputIt out, unsigned order, Polish const& polish)
 {
    using Real = typename std::remove_cv<typename std::iterator_traits<InputIt>::value_type>::type;
-   static_assert(!std::is_integral<Real>::value, "polynomial_roots_hyper_catalan requires a floating-point coefficient type");
+   static_assert(!std::is_integral<Real>::value,
+                 "polynomial_roots_hyper_catalan requires a floating-point coefficient type");
    using complex_type = detail::complex_from_real_t<Real>;
    auto const trimmed = polynomial_roots_detail::prepare_coefficients(std::vector<Real>(first, last),
                                                                       "polynomial_roots_hyper_catalan");
@@ -1103,18 +1115,19 @@ auto solve(InputIt first, InputIt last, OutputIt out, unsigned order, Polish con
 
 // All the complex roots of a0 + a1 z + ... + an z^n, given the coefficients in ascending order in [first, last), by the
 // hyper-Catalan series of Wildberger and Rubine. The roots are written to out, which is returned; each has the complex
-// type of the coefficients' type (std::complex<Real>, or the Boost.Multiprecision complex type). The strategy, truncation,
-// evaluation and polish are independent choices (see namespace hyper_catalan, and plain_polish for the polishes, which
-// are polynomial_roots'); order is N, giving steps of convergence order N + 2. The coefficient types and acceptance
-// rules are those of polynomial_roots. The defaults for the strategy, truncation and evaluation were the fastest overall
-// in reporting/performance/polynomial_roots_performance.cpp, in double and in cpp_bin_float_50; the default polish is the
-// more accurate.
+// type of the coefficients' type (std::complex<Real>, or the Boost.Multiprecision complex type). The strategy,
+// truncation, evaluation and polish are independent choices (see namespace hyper_catalan, and plain_polish for the
+// polishes, which are polynomial_roots'); order is N, giving steps of convergence order N + 2. The coefficient types
+// and acceptance rules are those of polynomial_roots. The defaults for the strategy, truncation and evaluation were the
+// fastest overall in reporting/performance/polynomial_roots_performance.cpp, in double and in cpp_bin_float_50; the
+// default polish is the more accurate.
 BOOST_MATH_EXPORT template <class Strategy = hyper_catalan::deflation,
                             class Truncation = hyper_catalan::vertex_layers,
                             class Evaluation = hyper_catalan::direct_sum,
                             class Polish = compensated_polish,
                             class InputIt, class OutputIt>
-auto polynomial_roots_hyper_catalan(InputIt first, InputIt last, OutputIt out, unsigned order = 1, Polish polish = Polish())
+auto polynomial_roots_hyper_catalan(InputIt first, InputIt last, OutputIt out, unsigned order = 1,
+                                    Polish polish = Polish())
 {
    return hyper_catalan_roots_detail::solve<Strategy, Truncation, Evaluation>(first, last, out, order, polish).out;
 }
