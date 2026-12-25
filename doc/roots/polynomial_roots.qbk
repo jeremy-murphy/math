@@ -18,6 +18,21 @@
 
       template <class Real, class RootIt, class OutputIt>
       auto radii(std::vector<Real> const& a, RootIt roots_first, RootIt roots_last, OutputIt out) const;
+
+      // Called back only by polynomial_roots_hyper_catalan.
+      template <class RandomIt, class Complex, class OutRandomIt, class ScratchIt>
+      void taylor_coefficients(RandomIt first, RandomIt last, Complex const& w, OutRandomIt b_first, OutRandomIt b_last,
+                               ScratchIt scratch) const;
+
+      template <class RandomIt, class Complex>
+      auto value(RandomIt first, RandomIt last, Complex const& w) const;
+
+      template <class Complex>
+      auto fallback_step(Complex const& w, Complex const& s) const;
+
+      template <class Real, class Complex>
+      auto fallback_start(std::vector<Real> const& a, Complex const& candidate, Complex const& polished,
+                          Complex const& kept) const;
    };
 
    class compensated_polish; // The same public members as plain_polish.
@@ -140,6 +155,9 @@ trailing zeros have been removed, so that there is at least one coefficient and 
   and a root whose disc reaches the real axis, and overlaps no other's, is made real. `plain_polish` gives the Newton
   inclusion radii n |p(z)| / |p'(z)|.]]
 ]
+
+The other members of `plain_polish` are called back only by
+[link math_toolkit.polynomial_roots_hyper_catalan `polynomial_roots_hyper_catalan`], whose documentation describes them.
 
 A polish may have state, such as a counter or a pointer to some, as the object passed to `polynomial_roots` is the one
 called back. Whatever the polish, the candidates are found by Horner's scheme, and kept only with a backward error, by

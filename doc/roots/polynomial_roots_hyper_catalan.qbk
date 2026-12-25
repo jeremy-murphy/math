@@ -1,0 +1,342 @@
+[/
+  Copyright Jeremy Murphy 2026.
+  Distributed under the Boost Software License, Version 1.0.
+  (See accompanying file LICENSE_1_0.txt or copy at
+  http://www.boost.org/LICENSE_1_0.txt).
+]
+
+[section:polynomial_roots_hyper_catalan Roots of a Polynomial by the Hyper-Catalan Series]
+
+[heading Synopsis]
+
+``
+#include <boost/math/tools/polynomial_roots_hyper_catalan.hpp>
+``
+
+   namespace boost { namespace math { namespace tools {
+
+   namespace hyper_catalan {
+      // Strategies: how all the roots are found.
+      struct deflation;
+      struct newton_polygon_seeds;
+      // Truncations: which terms of the series a step keeps.
+      struct vertex_layers;
+      // Evaluations: how the kept terms are summed.
+      struct direct_sum;
+      struct geode_factorization;
+   }
+
+   // Polishes: how the polynomial is evaluated while the roots are polished, shared with polynomial_roots.
+   struct plain_polish;
+   class compensated_polish;
+
+   template <class Strategy = hyper_catalan::deflation,
+             class Truncation = hyper_catalan::vertex_layers,
+             class Evaluation = hyper_catalan::direct_sum,
+             class Polish = compensated_polish,
+             class InputIt, class OutputIt>
+   OutputIt polynomial_roots_hyper_catalan(InputIt first, InputIt last, OutputIt out, unsigned order = 1,
+                                           Polish polish = Polish());
+
+   }}} // namespaces
+
+`polynomial_roots_hyper_catalan` computes all the complex roots of a polynomial with real floating-point coefficients,
+of the same types as [link math_toolkit.polynomial_roots `polynomial_roots`] accepts. The coefficients are read from
+the input range \[`first`, `last`) in ascending order, a0, a1, ..., an for a0 + a1 z + ... + an z[super n]; any input
+iterators will do, as they are read once. The roots are written to the output iterator `out`, which is returned, as
+values of the matching complex type: `std::complex<Real>`, or the Boost.Multiprecision complex type, whose header must
+be included first. Exact leading zero coefficients are ignored, exact trailing zeros give roots at zero, and the zero
+polynomial or a non-finite coefficient throws `std::domain_error`. The order of the roots is unspecified.
+
+`order` is N, which gives series steps of convergence order N + 2 (see Truncation below). `polish` is the polish, which
+is called back as in `polynomial_roots`, and from which `Polish` is deduced: for example,
+`polynomial_roots_hyper_catalan(first, last, out, 1, plain_polish())` polishes by Horner's scheme.
+
+The method is that of N. J. Wildberger and D. Rubine, who showed that the generating series of the
+[link math_toolkit.number_series.hyper_catalan hyper-Catalan numbers],
+S = [sum] C[sub m] t[sub 2][super m[sub 2]] t[sub 3][super m[sub 3]] ..., is a formal zero of
+1 - [alpha] + t[sub 2][alpha][super 2] + t[sub 3][alpha][super 3] + .... Hence the equation
+c[sub 0] - c[sub 1] x + c[sub 2] x[super 2] + ... = 0 has the zero x = (c[sub 0] / c[sub 1]) S\[t\] with
+t[sub k] = c[sub 0][super k-1] c[sub k] / c[sub 1][super k]. Applied to the Taylor expansion of p about an
+approximation x[sub 0], with Taylor coefficients b[sub k], this is a correction: with the Newton step
+s = -b[sub 0] / b[sub 1] and t[sub k] = -s[super k-1] b[sub k] / b[sub 1], the next approximation is
+x[sub 0] + s S\[t\]. The paper calls this /bootstrapping/.
+
+The four template parameters are independent choices, and each is a policy class, so others can be supplied.
+
+[heading Strategy]
+
+[variablelist
+[[`hyper_catalan::deflation`]
+ [The paper's bootstrapping, root by root. The seed is at the smallest roots: on the first edge (0, j) of the
+  Newton polygon, at 0 when j = 1 (where the series is the paper's formula for the polynomial itself), and otherwise
+  at a root of the dominant binomial a[sub 0] + a[sub j] z[super j]. If the iteration from the seed fails, which a real
+  seed must when the nearest roots are not real, the seed is turned off the real axis and the iteration repeated. So
+  is it if the iteration ends at a real point around which the polynomial does not change sign, as it must around a
+  real root of odd multiplicity: such a point is a minimum of its modulus on the real axis, which near a cluster of
+  non-real roots can be computed as zero. The signs are compared at the nearest points on either side at which neither
+  value passes the acceptance test, so that rounding cannot have decided them, and for the same reason a non-real root
+  is rounded to the real axis only where the polynomial changes sign. The root found is then divided out, a non-real
+  root together with its conjugate as a real quadratic factor, forward or backward according to whether it is small
+  or large among the remaining roots.]]
+[[`hyper_catalan::newton_polygon_seeds`]
+ [One seed per root, on the circles of the Newton polygon at the angles of the roots of each edge's binomial, turned
+  a little so that no seed of a real polynomial sits on the real axis by accident. Every seed is refined against the
+  input polynomial, so there is no deflation error, but several seeds can reach the same root.]]
+]
+
+Either way the approximations are then polished with series steps against the input polynomial, evaluating it as the
+polish says (below), and accepted by exactly the rules of `polynomial_roots`: a root must have a coefficientwise
+backward error of a few ulps; copies of one root are merged when their inclusion discs overlap; if the number of roots
+left is not the degree, the global Aberth iteration of `polynomial_roots` is run instead; and isolated roots close to
+the real axis are made real.
+
+A strategy is a class with a static member function
+
+   template <class RandomIt, class Stepper, class OutputIt>
+   static OutputIt candidates(RandomIt first, RandomIt last, Stepper const& stepper, OutputIt out);
+
+which writes approximations to the n roots of the polynomial with the ascending coefficients in the random-access range
+\[`first`, `last`), whose first and last are nonzero, to `out`, and returns it. `stepper.refine(f, l, z)` returns the
+point that series steps from `z` reach on the polynomial with the ascending coefficients in the random-access range
+\[`f`, `l`), by Horner's scheme and with lengthened steps (see Steps below).
+
+When merging copies leaves too few roots, the Aberth iteration starts by default from the circles of the Newton
+polygon, as in `polynomial_roots`, and so finds every root again. A strategy may also have a static member function
+
+   template <class FromCandidates, class FromCircles>
+   static auto fallback(FromCandidates from_candidates, FromCircles from_circles);
+
+which returns `from_candidates()` or `from_circles()`: the roots of the Aberth iteration started from the candidates, or
+from the circles. Starting from the candidates suits a strategy whose candidates are the whole multiset of roots, so
+that no root can be found twice by accident, and `deflation` does so. `newton_polygon_seeds`, whose independent
+iterations can reach one root twice and miss another, starts from the circles. From the candidates, the iteration
+starts each candidate's root, and may freeze it there, as the polish's `fallback_start` says (see Polish below).
+
+With `plain_polish` this happens when the distinct roots of an ill-conditioned cluster are closer than Horner's scheme
+can separate (Chebyshev polynomials of degree 40 or more in double, for example), and the iteration keeps each polished
+candidate that is already acceptable. That makes such polynomials far cheaper, but the roots kept are only as accurate
+as the candidates, and an iteration can stop anywhere the backward error is acceptable, which near a tight cluster can
+be a wider region than the cluster itself. With the compensated polish it happens when polishing takes two candidates to
+the same root: the iteration keeps the roots that the merge kept and that the compensated scheme accepts, and moves the
+others, from where their search left them, to the roots still missing. Of two copies, the one whose candidate polishing
+moved less stays, as the other was headed for another root (see Polish below).
+
+Before falling back, where polishing has taken the two copies of a conjugate pair of candidates to the same real root,
+the pair is taken for two real roots, which deflation by inaccurate roots can turn into a complex pair when they are
+closer than Horner's scheme can separate: the other root is polished from 2 Re(z) minus the root found, as the pair's
+quadratic factor keeps the sum of the two, and the fallback runs only if roots are still missing. By default this
+replaces the fallback on Kameny's polynomial (c[super 2]z[super 2] - 3)[super 2] + c[super 2]z[super 9] with
+c = 10[super 4], whose two real roots near -[radic]3 / c are about 7c[super -9/2] apart, and with c = 1000 where fused
+multiply-adds are used.
+
+For (z - 1)[super 4] + 2[super -51], whose roots are 1 + 1.45e-4 e[super i[pi](2k+1)/4], the rounding error near 1 is
+up to twice the polynomial's value, and it is computed as zero at real points near 1, where it is positive. Without
+the sign test above, `deflation` took two such points as real roots, and the rest of the cluster collapsed onto 1. With
+it, `deflation` returns two conjugate pairs: in double, built with GCC 14.2 at -O3 -march=native, within 1.4e-20 of the
+true roots by default and within 2.0e-5 with `plain_polish`, close to the 2.4e-5 of `polynomial_roots` with
+`plain_polish`. A real root of even multiplicity does not change sign either, so it may come out as a close conjugate
+pair rather than as real roots; in floating point either is as accurate.
+
+[heading Truncation]
+
+The term t[super m] of the series carries b[sub 0][super V[sub m] - 2], where V[sub m] is the number of vertices of
+a subdivided polygon of type m, so a step that keeps every term with V[sub m] - 2 <= N has convergence order N + 2.
+
+[variablelist
+[[`hyper_catalan::vertex_layers`]
+ [Keeps the terms with V[sub m] - 2 <= N: the fewest for order N + 2, one per partition of each d <= N, needing only
+  the Taylor coefficients up to b[sub N+1]. Order 0 is Newton's method and order 1 is Chebyshev's; in general these are
+  the Euler-Chebyshev iterations (the vertex layers of S are Lagrange's series reversion, Section 10 of the paper).]]
+]
+
+A truncation is a class with static member functions
+`bool keeps(std::uintmax_t vertices, std::uintmax_t faces, unsigned order)`, passed V[sub m] - 2 and F[sub m], which
+must be monotone in both and keep finitely many types, and `std::size_t max_shape(unsigned order, std::size_t degree)`,
+the largest k for which a kept type can include t[sub k], a (k + 1)-gon. The paper's own truncation, which keeps the
+terms with at most N faces (its Section 8 uses N = 3), is one: it also has order N + 2, but every t[sub k] appears, so
+a step needs the whole Taylor shift, and the number of terms, binomial(N + n - 1, N), grows quickly with the degree n.
+So it is not provided, but the tests define it this way to check the paper's values.
+
+[heading Evaluation]
+
+[variablelist
+[[`hyper_catalan::direct_sum`]
+ [Sums C[sub m] t[super m] over the kept types (equation 10 of the paper).]]
+[[`hyper_catalan::geode_factorization`]
+ [Evaluates 1 + S[sub 1] G, with S[sub 1] = t[sub 2] + t[sub 3] + ... and G the
+  [link math_toolkit.number_series.hyper_catalan Geode], over the types g for which g + e[sub 2] is kept
+  (equation 12). Under the paper's truncation by faces this is the same polynomial in the t[sub k] as
+  `direct_sum`; under `vertex_layers` it adds some terms beyond the order.]]
+]
+
+Each step's terms are stored as a prefix tree, built once per call, so each costs one multiplication and one addition.
+
+[heading Steps]
+
+Inside the unit disc a step works on p in z, and outside it on z[super n] p(1/z) in 1/z, so that nothing overflows.
+A series step is taken only if it reduces |p|. Otherwise, in the polish, the polish's fallback step is tried (see
+Polish below), and failing that the step taken is towards the nearer root of the local quadratic
+b[sub 0] + b[sub 1]h + b[sub 2]h[super 2], shortened to the distance at which the higher Taylor terms take over and
+then halved until |p| decreases. Near a critical point of p, where most rejected steps occur, b[sub 1] is small, so a
+Newton step is huge and points nowhere useful, and halving it takes many evaluations of p; the quadratic step stays
+defined there. At a real point only its real part is used, so that, as with Newton's and the series' steps, a real point
+stays real.
+
+In the search for the candidates, a step that heads for several roots at once is then lengthened. Far from every root a
+step heads for about m of them at once, where m = |b[sub 1][super 2] / (b[sub 1][super 2] - 2b[sub 0]b[sub 2])|
+(Ostrowski's and Schr'''&#xf6;'''der's estimate of the multiplicity), and covers only about 1/m of the distance to them.
+On e[super z], where m is unbounded, every Newton step is -1, and so it is near the origin on the truncated exponential
+[sum] z[super k] / k!, whose roots lie between 0.28n and n, while the Newton polygon, whose radii are 1, 2, ..., n, puts
+the seeds far inside them. So where m > 2 the step is tried m times as long (Schr'''&#xf6;'''der's step), halved down to
+twice as long until |p| falls, and then doubled while |p| keeps falling. On the truncated exponential of degree 100 that
+cuts the steps per root from 136 to 22, and at degree 50 from 86 to 13, where the fallback is then no longer needed.
+Elsewhere it is mixed: Mignotte's polynomial z[super 20] - 2(10z - 1)[super 2] and the reverse Wilkinson polynomial,
+whose roots are 1, 1/2, ..., 1/20, need the fallback only with it. Near a simple root m is about 1, so there the cost is
+computing m. Steps are not lengthened in the polish: a close pair of roots looks like a double root from a little way
+off, and lengthened steps took the candidates on either side of the pair of Kameny's polynomial with c = 1000, 2e-13
+apart, to the same root.
+
+[heading Polish]
+
+[variablelist
+[[`compensated_polish`]
+ [While the roots are polished against the input polynomial, evaluates p by the compensated Horner scheme, both for
+  the Taylor coefficient b[sub 0] = p(x[sub 0]) and for the test that a step reduces |p|, and b[sub 1] = p'(x[sub 0])
+  too wherever Horner's error bound could reach it. The rounding error of each step of Horner's scheme is found
+  exactly, by the error-free transformations TwoProduct and TwoSum, and is itself carried through Horner's scheme and
+  added, which gives p as accurately as Horner's scheme in twice the precision. Where a series step does not reduce
+  |p|, the Newton step is tried, unless it is negligible, in which case the polish stops there. The copies of a root
+  are then merged, and the Aberth fallback run, by the compensated scheme too. The default.]]
+[[`plain_polish`]
+ [Evaluates p by Horner's scheme.]]
+]
+
+The polishes are those of [link math_toolkit.polynomial_roots `polynomial_roots`], which polishes its own candidates by
+Newton's method and judges them by the same tests.
+
+Near an ill-conditioned root Horner's scheme gives only rounding noise, and the polish stops wherever the noise makes
+the step look negligible or no step reduce |p|, so the root is only as accurate as its condition number times the
+precision. The compensated scheme resolves p there, so such roots come out about as accurately as the precision
+allows.
+
+Where the roots are closer than Horner's scheme can tell apart, as near [plusminus]1 for Chebyshev polynomials of
+degree 40 or more in double, its b[sub 1] is noise too, and so is every step taken with it. So the compensated polish
+computes b[sub 0] by the compensated scheme in one pass with the other Taylor coefficients by Horner's, and with
+Horner's error bound for b[sub 1], and recomputes b[sub 1] by the compensated scheme wherever the bound could reach
+it; the one pass also makes the polish cheaper than a Taylor shift followed by a compensated evaluation. A step that
+the higher coefficients, still noisy, spoil gives way to the Newton step. Copies of a root are merged by inclusion discs
+from the compensated scheme, which are disjoint where Horner's overlap. And when polishing has taken two candidates to
+the same root, the Aberth fallback keeps the roots the merge kept that the compensated scheme accepts, and moves the
+copies polished in from further away to the roots still missing, by the compensated scheme too.
+
+The largest error of a root in double, relative to its modulus, with the other parameters at their defaults, is as
+follows. It is measured against the roots of the same coefficients computed in 100 digits, or the exact roots where
+the coefficients are exact and the roots multiple, built with GCC 14.2 at -O3 -march=native; built at -O2, without
+fused multiply-adds, the figures for `plain_polish` differ, and those for `compensated_polish` are as small.
+
+[table:hyper_catalan_polish_accuracy Largest relative error of a root in double
+[[Polynomial] [`plain_polish`] [`compensated_polish`]]
+[[Wilkinson's, of degree 15] [6.2e-8] [correctly rounded]]
+[[Wilkinson's, of degree 20] [3.7e-4, with six roots returned twice and six missed by up to 0.1] [2.2e-16]]
+[[T[sub 20]] [3.0e-12] [correctly rounded]]
+[[T[sub 32]] [3.1e-8] [correctly rounded]]
+[[T[sub 50]] [2.3e-2, with nine roots missed by up to 3.8e-2] [1.1e-16]]
+[[T[sub 64]] [0.10, with 26 roots missed by up to 0.13] [2.2e-11]]
+[[(z - 1)[super 4] + 2[super -51]] [2.0e-5] [1.4e-20]]
+[[(z - 1)[super 3](z - 2), at its triple root] [6.4e-6, about u[super 1/3]] [1.1e-11]]
+[[(z[super 2] + 1)[super 4], at its quadruple roots] [4.5e-5] [9.6e-9]]
+]
+
+Either way the candidates are found by Horner's scheme: compensating their search as well did not make the roots more
+accurate, and compensating only once a plain polish had stopped lost most of the gain, because in the noise a plain
+step is often small.
+
+[heading Writing a polish]
+
+A polish for `polynomial_roots_hyper_catalan` has the members that `polynomial_roots` calls back (see
+[link math_toolkit.polynomial_roots.writing_a_polish Writing a polish]). It may also have three `const` members for the
+series steps that polish the candidates, which `polynomial_roots` does not call. A polish needs all three or none, and
+one without them gets those of `compensated_polish`. Each is given the coefficients of a polynomial in ascending order
+in the random access range \[`first`, `last`): those of p inside the unit disc, and those of z[super n] p(1/z), through
+reverse iterators, outside it. `Complex` is the complex type of the roots, and w is a point of it.
+
+[variablelist
+[[`taylor_coefficients(first, last, w, b_first, b_last, scratch)`]
+ [Writes the Taylor coefficients b[sub 0], b[sub 1], ..., b[sub k] of the polynomial about w to the random access
+  range \[`b_first`, `b_last`), where k = `b_last - b_first - 1` is at least 1; `scratch` is a random access iterator to
+  room for `last - first` values of type `Complex`, which it may use. The series step is formed from them, and b[sub 0]
+  is the value whose modulus a step must reduce. `plain_polish` computes them by Horner's scheme.]]
+[[`value(first, last, w)`]
+ [The polynomial at w, of type `Complex`, for the test that a step reduces its modulus. `plain_polish` evaluates it
+  by Horner's scheme.]]
+[[`fallback_step(w, s)`]
+ [Where the series step from w does not reduce the modulus, the step to try next, of type `Complex`, given the Newton
+  step s: zero if w is as close to a root as the evaluation can tell, so that the polish stops there, or NaN for none,
+  so that the quadratic step is tried. `plain_polish` gives NaN, as its b[sub 1] may be rounding noise.]]
+]
+
+Where the strategy's fallback starts from the candidates, a polish may also have a `const` member
+
+[variablelist
+[[`fallback_start(a, candidate, polished, kept)`]
+ [Where the Aberth iteration starts the root of a candidate that polishing took to `polished`, and for which the merge
+  kept the root `kept`, which is NaN where it dropped the candidate. It returns a
+  `polynomial_roots_detail::fallback_seed<Complex>`, an aggregate of the point `z` and the `bool` `frozen`, which says
+  whether the iteration leaves the root there. a is as for the other members of `polynomial_roots`. `plain_polish`
+  starts from `polished`, frozen if it is acceptable. A polish without the member gets the rule of
+  `compensated_polish`: the candidate itself, not frozen, where the merge dropped it, and otherwise `kept`, frozen if
+  the polish's `acceptable` accepts it.]]
+]
+
+A polish derived from `plain_polish` or `compensated_polish`, such as the `counting_polish` of `polynomial_roots`,
+inherits these members as well.
+
+[heading Example]
+
+   std::array<double, 4> wallis{-5, -2, 0, 1}; // x^3 - 2x - 5
+   std::vector<std::complex<double>> roots;
+   boost::math::tools::polynomial_roots_hyper_catalan(wallis.begin(), wallis.end(), std::back_inserter(roots));
+   // 2.0945514815423265..., and -1.0472757407711633... +- 1.1359398... i
+
+   using namespace boost::math::tools;
+   std::complex<double> from_seeds[3];
+   polynomial_roots_hyper_catalan<hyper_catalan::newton_polygon_seeds,
+                                  hyper_catalan::vertex_layers,
+                                  hyper_catalan::geode_factorization>(wallis.begin(), wallis.end(), from_seeds, 3);
+
+   // By Horner's scheme throughout, at order 1.
+   std::vector<std::complex<double>> plain;
+   polynomial_roots_hyper_catalan(wallis.begin(), wallis.end(), std::back_inserter(plain), 1, plain_polish());
+
+[heading References]
+
+N. J. Wildberger and D. Rubine, "A Hyper-Catalan Series Solution to Polynomial Equations, and the Geode",
+American Mathematical Monthly 132 (2025), 383-402,
+[@https://doi.org/10.1080/00029890.2025.2460966 doi:10.1080/00029890.2025.2460966].
+
+D. Rubine, "Hyper-Catalan and Geode Recurrences", [@https://arxiv.org/abs/2507.04552 arXiv:2507.04552], 2025.
+
+J. H. Wilkinson, /Rounding Errors in Algebraic Processes/, Prentice-Hall, 1963 (on the stability of forward and
+backward deflation).
+
+S. Graillat and V. Menissier-Morain, "Accurate summation, dot product and polynomial evaluation in complex floating
+point arithmetic", Information and Computation 216 (2012), 57-71 (the compensated Horner scheme).
+
+The polynomials from the literature in the tests:
+
+D. A. Bini and G. Fiorentino, "Design, analysis, and implementation of a multiprecision polynomial rootfinder",
+Numerical Algorithms 23 (2000), 127-173.
+
+K.-C. Toh and L. N. Trefethen, "Pseudozeros of polynomials and pseudospectra of companion matrices", Numerische
+Mathematik 68 (1994), 403-425.
+
+R. Imbach, V. Y. Pan and C. Yap, "Implementation of a near-optimal complex root clustering algorithm",
+[@https://arxiv.org/abs/1806.10584 arXiv:1806.10584], 2018.
+
+Z. Zeng, "Computing multiple roots of inexact polynomials", Mathematics of Computation 74 (2005), 869-903.
+
+J. L. Aurentz, T. Mach, R. Vandebril and D. S. Watkins, "Fast and backward stable computation of roots of
+polynomials", SIAM Journal on Matrix Analysis and Applications 36 (2015), 942-973.
+
+[endsect] [/section:polynomial_roots_hyper_catalan]

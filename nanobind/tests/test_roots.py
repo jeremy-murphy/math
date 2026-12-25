@@ -54,8 +54,24 @@ def test_polynomials():
     assert np.allclose(roots.cubic_roots(1, -6, 11, -6), [1, 2, 3])
     assert np.allclose(roots.quartic_roots(1, 0, -5, 0, 4), [-2, -1, 1, 2])
     # x^2 - 2, coefficients from the constant term up.
-    for solve in (roots.polynomial_roots, roots.polynomial_roots_aberth, roots.polynomial_roots_companion_matrix):
+    for solve in (roots.polynomial_roots, roots.polynomial_roots_aberth, roots.polynomial_roots_companion_matrix,
+                  roots.polynomial_roots_hyper_catalan):
         assert np.allclose(sorted(solve([-2.0, 0.0, 1.0]).real), [-SQRT2, SQRT2])
+
+
+def test_polynomial_roots_hyper_catalan():
+    # Wallis's cubic x^3 - 2x - 5, for every strategy, evaluation and polish.
+    wallis = [-5.0, -2.0, 0.0, 1.0]
+    for strategy in ("deflation", "seeds"):
+        for evaluation in ("direct", "geode"):
+            for polish in ("compensated", "plain"):
+                for order in (0, 1, 3):
+                    r = roots.polynomial_roots_hyper_catalan(wallis, strategy, evaluation, order, polish)
+                    assert r.size == 3 and np.allclose(np.polyval(wallis[::-1], r), 0, atol=1e-13)
+                    assert np.isclose(max(r.real), 2.0945514815423265, rtol=1e-15)
+    for argument in ("strategy", "evaluation", "polish"):
+        with pytest.raises(ValueError, match=argument):
+            roots.polynomial_roots_hyper_catalan(wallis, **{argument: "newton"})
 
 
 def test_polish():
