@@ -30,14 +30,6 @@
    struct plain_polish;
    class compensated_polish;
 
-   // What a polish's fallback_start returns.
-   template <class Complex>
-   struct fallback_seed
-   {
-      Complex z;
-      bool frozen;
-   };
-
    template <class Strategy = hyper_catalan::deflation,
              class Truncation = hyper_catalan::vertex_layers,
              class Evaluation = hyper_catalan::direct_sum,
@@ -56,8 +48,8 @@ values of the matching complex type: `std::complex<Real>`, or the Boost.Multipre
 be included first. Exact leading zero coefficients are ignored, exact trailing zeros give roots at zero, and the zero
 polynomial or a non-finite coefficient throws `std::domain_error`. The order of the roots is unspecified.
 
-`order` is N, which gives series steps of convergence order N + 2 (see Truncation below). `polish` is the polish, which
-is called back as in `polynomial_roots`, and from which `Polish` is deduced: for example,
+`order` is N, which gives series steps of convergence order N + 2 (see Truncation below). `polish` is one of the two
+polishes of `polynomial_roots` (see Polish below), and `Polish` is deduced from it: for example,
 `polynomial_roots_hyper_catalan(first, last, out, 1, plain_polish())` polishes by Horner's scheme.
 
 The method is that of N. J. Wildberger and D. Rubine, who showed that the generating series of the
@@ -70,7 +62,8 @@ approximation x[sub 0], with Taylor coefficients b[sub k], this is a correction:
 s = -b[sub 0] / b[sub 1] and t[sub k] = -s[super k-1] b[sub k] / b[sub 1], the next approximation is
 x[sub 0] + s S\[t\]. The paper calls this /bootstrapping/.
 
-The four template parameters are independent choices, and each is a policy class, so others can be supplied.
+The four template parameters are independent choices, each a policy class; a strategy or a truncation of one's own can
+be supplied, as described below.
 
 [heading Strategy]
 
@@ -119,7 +112,7 @@ which returns `from_candidates()` or `from_circles()`: the roots of the Aberth i
 from the circles. Starting from the candidates suits a strategy whose candidates are the whole multiset of roots, so
 that no root can be found twice by accident, and `deflation` does so. `newton_polygon_seeds`, whose independent
 iterations can reach one root twice and miss another, starts from the circles. From the candidates, the iteration
-starts each candidate's root, and may freeze it there, as the polish's `fallback_start` says (see Polish below).
+starts each candidate's root, and may freeze it there, according to the polish.
 
 With `plain_polish` this happens when the distinct roots of an ill-conditioned cluster are closer than Horner's scheme
 can separate (Chebyshev polynomials of degree 40 or more in double, for example), and the iteration keeps each polished
@@ -183,13 +176,13 @@ Each step's terms are stored as a prefix tree, built once per call, so each cost
 [heading Steps]
 
 Inside the unit disc a step works on p in z, and outside it on z[super n] p(1/z) in 1/z, so that nothing overflows.
-A series step is taken only if it reduces |p|. Otherwise, in the polish, the polish's fallback step is tried (see
-Polish below), and failing that the step taken is towards the nearer root of the local quadratic
-b[sub 0] + b[sub 1]h + b[sub 2]h[super 2], shortened to the distance at which the higher Taylor terms take over and
-then halved until |p| decreases. Near a critical point of p, where most rejected steps occur, b[sub 1] is small, so a
-Newton step is huge and points nowhere useful, and halving it takes many evaluations of p; the quadratic step stays
-defined there. At a real point only its real part is used, so that, as with Newton's and the series' steps, a real point
-stays real.
+A series step is taken only if it reduces |p|. Otherwise, in the polish, `compensated_polish` tries the Newton step (see
+Polish below); failing that, or with `plain_polish`, the step taken is towards the nearer root of the local quadratic
+b[sub 0] + b[sub 1]h + b[sub 2]h[super 2], shortened to the distance at which the higher Taylor terms take over and then
+halved until |p| decreases. Near a critical point of p, where most rejected steps occur, b[sub 1] is small, so a Newton
+step is huge and points nowhere useful, and halving it takes many evaluations of p; the quadratic step stays defined
+there. At a real point only its real part is used, so that, as with Newton's and the series' steps, a real point stays
+real.
 
 In the search for the candidates, a step that heads for several roots at once is then lengthened. Far from every root a
 step heads for about m of them at once, where m = |b[sub 1][super 2] / (b[sub 1][super 2] - 2b[sub 0]b[sub 2])|
@@ -259,45 +252,6 @@ fused multiply-adds, the figures for `plain_polish` differ, and those for `compe
 Either way the candidates are found by Horner's scheme: compensating their search as well did not make the roots more
 accurate, and compensating only once a plain polish had stopped lost most of the gain, because in the noise a plain
 step is often small.
-
-[heading Writing a polish]
-
-A polish for `polynomial_roots_hyper_catalan` has the members that `polynomial_roots` calls back (see
-[link math_toolkit.polynomial_roots.writing_a_polish Writing a polish]). It may also have three `const` members for the
-series steps that polish the candidates, which `polynomial_roots` does not call. A polish needs all three or none, and
-one without them gets those of `compensated_polish`. Each is given the coefficients of a polynomial in ascending order
-in the random access range \[`first`, `last`): those of p inside the unit disc, and those of z[super n] p(1/z), through
-reverse iterators, outside it. `Complex` is the complex type of the roots, and w is a point of it.
-
-[variablelist
-[[`taylor_coefficients(first, last, w, b_first, b_last, scratch)`]
- [Writes the Taylor coefficients b[sub 0], b[sub 1], ..., b[sub k] of the polynomial about w to the random access
-  range \[`b_first`, `b_last`), where k = `b_last - b_first - 1` is at least 1; `scratch` is a random access iterator to
-  room for `last - first` values of type `Complex`, which it may use. The series step is formed from them, and b[sub 0]
-  is the value whose modulus a step must reduce. `plain_polish` computes them by Horner's scheme.]]
-[[`value(first, last, w)`]
- [The polynomial at w, of type `Complex`, for the test that a step reduces its modulus. `plain_polish` evaluates it
-  by Horner's scheme.]]
-[[`fallback_step(w, s)`]
- [Where the series step from w does not reduce the modulus, the step to try next, of type `Complex`, given the Newton
-  step s: zero if w is as close to a root as the evaluation can tell, so that the polish stops there, or NaN for none,
-  so that the quadratic step is tried. `plain_polish` gives NaN, as its b[sub 1] may be rounding noise.]]
-]
-
-Where the strategy's fallback starts from the candidates, a polish may also have a `const` member
-
-[variablelist
-[[`fallback_start(a, candidate, polished, kept)`]
- [Where the Aberth iteration starts the root of a candidate that polishing took to `polished`, and for which the merge
-  kept the root `kept`, which is NaN where it dropped the candidate. It returns a `fallback_seed<Complex>`, an
-  aggregate of the point `z` and the `bool` `frozen`, which says whether the iteration leaves the root there. a is as
-  for the other members of `polynomial_roots`. `plain_polish` starts from `polished`, frozen if it is acceptable. A
-  polish without the member gets the rule of `compensated_polish`: the candidate itself, not frozen, where the merge
-  dropped it, and otherwise `kept`, frozen if the polish's `acceptable` accepts it.]]
-]
-
-A polish derived from `plain_polish` or `compensated_polish`, such as the `counting_polish` of `polynomial_roots`,
-inherits these members as well.
 
 [heading Example]
 
