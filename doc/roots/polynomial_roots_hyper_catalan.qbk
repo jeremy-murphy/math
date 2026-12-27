@@ -270,6 +270,132 @@ step is often small.
    std::vector<std::complex<double>> plain;
    polynomial_roots_hyper_catalan(wallis.begin(), wallis.end(), std::back_inserter(plain), 1, plain_polish());
 
+[heading Performance and Accuracy]
+
+The program [@../../reporting/performance/polynomial_roots_performance.cpp polynomial_roots_performance.cpp], an
+opt-in Google Benchmark target, compares the three root finders for every strategy, evaluation and order, and both
+polishes for the defaults. The results below were measured on one performance core of an Intel Core i7-1265U, its
+clock fixed at 4.0 GHz, on mains power, with GCC 14.2 at -O3 -march=native (which allows fused multiply-adds, and GCC
+contracts expressions into them by default), and
+[@../../reporting/performance/polynomial_roots_performance.gp polynomial_roots_performance.gp] draws the graphs from
+the benchmark's JSON output. The benchmark ran twice, interleaved at random, with nothing else running, and the faster
+time is given; the two runs agreed to within 1% on nine cases in ten. Unless stated otherwise, the hyper-Catalan
+figures are for the defaults (`deflation`, `vertex_layers`, `direct_sum`, `compensated_polish`, order 1).
+
+[$../graphs/polynomial_roots_benchmark.png]
+
+Over the Kac, z[super n] - 1, Chebyshev, Wilkinson and graded polynomials of degree 4 to 4096 (to 64 in
+cpp_bin_float_50), the geometric mean of the time relative to `polynomial_roots` is 0.047 for the defaults and 0.21 for
+the companion matrix in double, and 0.042 and 0.20 in cpp_bin_float_50.
+
+[table:hyper_catalan_double Time (us) and backward error (ulps) / forward error, double
+[[Polynomial] [`polynomial_roots`] [companion matrix] [hyper-Catalan] [`polynomial_roots` error] [companion matrix error] [hyper-Catalan error]]
+[[Kac, degree 16] [256] [174] [18.8] [0.9 / 2.2e-16] [9.2 / 1.6e-15] [1.2 / 1.7e-16]]
+[[Kac, degree 256] [175919] [33491] [5896] [11 / 2.2e-16] [240 / 2.1e-14] [12 / 1.5e-16]]
+[[Kac, degree 4096] [23432881] [6711168] [1665247] [62 / -] [15000 / -] [61 / -]]
+[[z[super 256] - 1] [170092] [22479] [5678] [130 / 1.6e-16] [2400 / 4.2e-15] [48 / 0]]
+[[z[super 4096] - 1] [57284115] [5217979] [1759637] [2000 / -] [4.5e5 / -] [3000 / -]]
+[[Chebyshev T[sub 16]] [605] [140] [23.1] [0.2 / 0] [48 / 7.5e-12] [0.2 / 0]]
+[[Chebyshev T[sub 64]] [30709] [2609] [2776 (fallback)] [0.2 / 7.4e-12] [2.5e10 / 0.22] [0.2 / 1.1e-11]]
+[[Wilkinson, degree 15] [894] [192] [31.5] [0 / 1.3e-16] [420 / 2.6e-6] [0 / 0]]
+[[[prod] (z - 10[super -k]), k = 1 ... 12] [723] [85.2] [9.69] [0.28 / 0] [1.9e11 / 1.2e-4] [0.28 / 0]]
+]
+
+The polynomials from the literature that the tests use, each at a degree where the root finders differ (see below):
+
+[table:hyper_catalan_literature Time (us) and backward error (ulps) / forward error, double, literature polynomials
+[[Polynomial] [`polynomial_roots`] [companion matrix] [hyper-Catalan] [`polynomial_roots` error] [companion matrix error] [hyper-Catalan error]]
+[[Mandelbrot, degree 63] [25049] [3101] [1624 (fallback)] [0.38 / 2.2e-11] [2.4e9 / 0.22] [0.38 / 2.0e-11]]
+[[Mandelbrot, degree 255] [471671] [43162] [27219 (fallback)] [0.37 / 2.2e-16] [4.5e15 / 1.0] [0.37 / 2.3e-16]]
+[[Truncated exponential, degree 100] [57646] [6996] [5677 (fallback)] [0.33 / 5.7e-16] [3.6e13 / 0.88] [0.13 / 4.5e-16]]
+[[Laguerre L[sub 40]] [10334] [1248] [689 (fallback)] [0.14 / 2.2e-16] [2.6e14 / 0.63] [0.14 / 2.2e-16]]
+[[Mignotte, z[super 20] - 2(10z - 1)[super 2]] [501] [273] [56.1 (fallback)] [7.3 / 1.7e-16] [280 / 4.0e-8] [6.6 / 1.7e-16]]
+[[Kameny, c = 1000] [212] [37.8] [23.4] [1.6 / 1.3e-16] [130 / 1.7e-7] [1.0 / 1.1e-16]]
+[[(z - 1)[super 20](z - 2)[super 15](z - 3)[super 10](z - 4)[super 5]] [16483] [2058] [1129 (fallback)] [0.074 / 1.8e-16] [3.4e12 / 0.79] [0.07 / 1.9e-16]]
+[[(z - 0.9)[super 18](z - 1)[super 10](z - 1.1)[super 16]] [12448] [1641] [1061 (fallback)] [0.066 / 2.7e-16] [7.3e7 / 0.53] [0.056 / 2.7e-16]]
+[[[prod] (z - 1/k), k = 1 ... 20] [1642] [298] [160 (fallback)] [0.13 / 0] [170 / 0.086] [0.13 / 0]]
+[[[prod] (z - (2[super j] - 3)), j = -10 ... 9] [1773] [305] [75.5] [0.73 / 1.6e-16] [63000 / 0.061] [1.6 / 1.8e-16]]
+]
+
+[table:hyper_catalan_multiprecision Time (ms), cpp_bin_float_50
+[[Polynomial] [`polynomial_roots`] [companion matrix] [hyper-Catalan] [hyper-Catalan, `newton_polygon_seeds`]]
+[[Kac, degree 16] [77.5] [32.0] [5.79] [35.3]]
+[[Kac, degree 64] [1515] [428] [105] [619]]
+[[z[super 64] - 1] [1406] [283] [94.0] [68.5]]
+[[Chebyshev T[sub 64]] [3616] [423] [97.3] [1010]]
+]
+
+The backward error is the largest coefficientwise backward error of a root, |p(z)| / [sum] |a[sub i]||z|[super i], in
+ulps; the forward error is the largest distance from a root to the nearest root computed in 100 digits, relative to its
+modulus. The forward error is measured up to degree 1024, as the 100-digit roots of a polynomial of degree 4096 would
+take about five minutes. An error of 0 is a root equal to the reference rounded to double, or one at which p evaluates
+to zero; the graph draws it on the bottom edge.
+
+[$../graphs/polynomial_roots_accuracy.png]
+
+Every root passes the acceptance test of `polynomial_roots`, so the backward errors are of the same kind: a few ulps
+coefficientwise. That gives roots spread over many orders of magnitude, such as those of [prod] (z - 10[super -k]),
+to full relative precision, which the companion matrix's normwise backward stability does not. With the compensated
+polish, which `polynomial_roots` shares, the forward errors of both are also far smaller than the companion matrix's
+where the roots are ill-conditioned: T[sub 16]'s roots and Wilkinson's are correctly rounded (Wilkinson's within an
+ulp by `polynomial_roots`), and T[sub 64]'s within 1.1e-11 (7.4e-12 by `polynomial_roots`), where the companion
+matrix's are out by 7.5e-12, 2.6e-6 and 0.22. With `plain_polish`, those of `polynomial_roots` are out by 1.5e-13,
+6.1e-8 and 0.13. The forward errors of roots this ill-conditioned depend on the build, through the contraction into
+fused multiply-adds, even with the same options: another build of the benchmark, which inlined differently, put
+T[sub 64]'s roots within 2.2e-11.
+
+The polynomials of the second table were each chosen in the literature on root finders to be hard: the Mandelbrot
+polynomials p[sub k+1] = z p[sub k][super 2] + 1, of degree 2[super k] - 1, and Kameny's
+c[super 2]z[super 9] + (c[super 2]z[super 2] - 3)[super 2] from Bini and Fiorentino; the truncated exponential
+[sum] z[super k] / k!, whose coefficients span 158 orders of magnitude at degree 100, from Toh and Trefethen;
+Mignotte's z[super n] - 2(az - 1)[super 2], whose two real roots near 1/a are about as close as the degree and
+coefficients allow, from Imbach, Pan and Yap; Zeng's clusters of multiple roots, which rounding the coefficients to
+double splits into rings of simple roots; and the reverse Wilkinson polynomial and the roots 2[super j] - 3, crowding
+towards -3, from Aurentz, Mach, Vandebril and Watkins. L[sub 40] is the Laguerre polynomial. The defaults find each
+root to within 4.5e-16 of the 100-digit roots of the same coefficients, except those of the Mandelbrot polynomial of
+degree 63, whose real roots near -2 have condition numbers of about 1e16, and which are within 2.0e-11.
+`polynomial_roots` finds them as accurately, within 5.7e-16 and 2.2e-11, and the companion matrix is out by up to 1.
+The compensated polish makes the difference: with `plain_polish` the roots of `polynomial_roots` are out by 0.098 to
+0.37 on the Mandelbrot, truncated exponential, Laguerre and Zeng polynomials, by 8.5e-4 and 8.2e-4 on the last two
+and by 7.4e-9 and 4.7e-9 on Mignotte's and Kameny's, and those of the defaults by 0.066 to 0.21 on the Mandelbrot,
+truncated exponential, Laguerre and Zeng polynomials. Eight of the ten need the fallback, but the defaults are faster
+than the companion matrix on all ten, taking 0.21 to 0.81 of its time, and 8.9 to 23 times as fast as
+`polynomial_roots`. With these ten added to the benchmark's other polynomials, the geometric mean of the time relative
+to `polynomial_roots` is 0.057 for the defaults and 0.19 for the companion matrix.
+
+[$../graphs/polynomial_roots_literature.png]
+
+`newton_polygon_seeds` needs the full Aberth fallback on all ten, which takes it 1.8 to 4.3 times as long as the
+defaults (72 ms against 27 ms on the Mandelbrot polynomial of degree 255), and finds every root about as accurately as
+the defaults, to within 7.2e-16 (those of the Mandelbrot polynomial of degree 63 to 2.2e-11). Its candidates are not
+every root, so its fallback starts afresh, and it converges by the compensated scheme too.
+
+Some observations from the full results:
+
+* The speed comes from deflation with inexpensive steps more than from the order. Higher orders cut the steps per root
+  (from about 7.8 at order 0 to 6.1 at order 4) but each step costs more: order 0 and order 1 took 0.047 of the time
+  of `polynomial_roots` in double and order 2 0.052, and in cpp_bin_float_50 order 0 took 0.044 and order 1 0.042.
+* The defaults' lead is largest at moderate degree. From degree 256 to 4096 their time grows like n[super 2.05], as the
+  steps per root grow slowly (from 7.0 to 8.3 on Kac polynomials), against n[super 1.9] to n[super 2] for the companion
+  matrix and n[super 1.8] (Kac) to n[super 2.1] (z[super n] - 1) for `polynomial_roots`. On Kac polynomials the
+  defaults took 0.034 of the time of `polynomial_roots` at degree 256 and 0.071 at degree 4096, where they took 1.7 s,
+  against the companion matrix's 6.7 s and `polynomial_roots`' 23 s.
+* The backward errors grow with the degree but stay well inside the acceptance bound of 16n ulps: at degree 4096 the
+  largest was 3000 ulps for the defaults and 2000 for `polynomial_roots`, both on z[super 4096] - 1, which is 4.5% of
+  the bound. The companion matrix's was 4.5e5 ulps there, 6.8 times the bound.
+* `deflation` is faster than `newton_polygon_seeds` except on z[super n] - 1 from degree 256 (in cpp_bin_float_50, from
+  degree 16), whose Newton-polygon seeds lie on the circle of its roots: each root then takes about 4.5 to 4.6 steps,
+  against 6.9 to 8.5 for `deflation`, and the seeds were 9% faster at degree 256 and 37% faster at degree 4096 in
+  double, and 5% and 27% faster at degrees 16 and 64 in cpp_bin_float_50. Elsewhere in double several seeds often
+  reach the same root: 10 of the 17 polynomials, every Kac polynomial among them, needed the full Aberth fallback. On
+  Chebyshev polynomials of degree 16 and 64 the seeds took 3.9 and 3.5 times as long as `deflation`.
+* When merging copies leaves too few roots, as for T[sub 64] in double, whose roots near [plusminus]1 are closer than
+  Horner's scheme can separate, `deflation`'s fallback starts from its own candidates (see the strategy's `fallback`
+  above) and finds the roots still missing by the compensated scheme, so T[sub 64] takes 2.8 ms, against the companion
+  matrix's 2.6 ms and `polynomial_roots`' 31 ms, and gets every root to 1.1e-11.
+* `geode_factorization` and `direct_sum` take about the same time up to order 4, within 4%; at order 6 the Geode
+  factorization was 9% slower with `deflation` and 6% with `newton_polygon_seeds`.
+
 [heading References]
 
 N. J. Wildberger and D. Rubine, "A Hyper-Catalan Series Solution to Polynomial Equations, and the Geode",
