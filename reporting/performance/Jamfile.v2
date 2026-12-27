@@ -100,6 +100,17 @@ explicit dcdflib ;
 
 obj table_helper : table_helper.cpp /boost/interprocess//boost_interprocess ;
 
+#
+# Google Benchmark programs. These are opt-in: explicit, so they are built only when named, and not part of report_gen.
+# For example, adding include=... and library-path=... where Google Benchmark is not on the default paths:
+#    b2 polynomial_roots_performance
+#
+searched-lib benchmark ;
+explicit benchmark ;
+exe polynomial_roots_performance : polynomial_roots_performance.cpp benchmark /boost/multiprecision//boost_multiprecision
+   : <variant>release <define>NDEBUG <target-os>linux:<linkflags>-lpthread ;
+explicit polynomial_roots_performance ;
+
 rule all-tests {
      local result ;
      for local source in [ glob test*.cpp ]
