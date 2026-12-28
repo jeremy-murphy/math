@@ -190,7 +190,7 @@ T geode_at(ForwardIt first, ForwardIt last, Policy const& pol)
    for(std::size_t index = 0; index < size; ++index)
    {
       auto digit = [index](auto m, std::size_t s) { return index / s % (m + 1); };
-      std::transform(first, last, cbegin(stride), b.begin(), digit);
+      std::transform(first, last, stride.cbegin(), b.begin(), digit);
       T sum = powered_hyper_catalan<T>(0, b.begin(), b.end(), pol);
       for(std::size_t i = 0; i < slots; ++i)
       {
