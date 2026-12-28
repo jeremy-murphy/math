@@ -46,9 +46,10 @@ copies of a root merged, and the Aberth iteration stopped. It is one of these tw
   added, which gives p and p' as accurately as Horner's scheme in twice the precision (Graillat and Menissier-Morain
   for p, and Jiang et al. for p'; see the references below). Alongside them it computes proven bounds on their errors,
   the running error bound of Cameron and Graillat for p and the same bound in dual numbers for p'. They floor the
-  residuals, stop the Aberth iteration, and widen the inclusion discs that it computes by the compensated scheme, so
-  that each of those contains a root, in binary floating point rounded to nearest without underflow or overflow. The
-  default.]]
+  residuals and stop the Aberth iteration. Each root's inclusion disc is first found by Horner's scheme; the discs that
+  overlap another are then recomputed by the compensated scheme and widened by the bounds, so that each of them contains
+  a root, in binary floating point rounded to nearest without underflow or overflow. An isolated root keeps its disc by
+  Horner's scheme, which is not proven to contain a root. The default.]]
 [[`plain_polish`]
  [Evaluates p and p' by Horner's scheme.]]
 ]
