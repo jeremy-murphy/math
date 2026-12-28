@@ -47,12 +47,22 @@
 BOOST_MATH_NAMESPACE_BEGIN
 namespace detail {
 
-// The vertex, edge and face counts of a type, less their minimum values: V - 2, E - 1 and F.
+// The edge and face counts of a type, less their minimum values: E - 1 = sum k m_k and F = sum m_k, both linear in
+// the type. (V - 2 = (E - 1) - F, by Euler's formula V - E + F = 1.) Called on m2, m3, ... in turn, as by
+// std::for_each. The type must be checked by check_hyper_catalan_type, or be geode's bound m + e_2 of a checked type,
+// so that no sum overflows.
 struct hyper_catalan_counts
 {
-   std::uintmax_t vertices; // V - 2 = sum (k - 1) m_k
-   std::uintmax_t edges;    // E - 1 = sum k m_k
-   std::uintmax_t faces;    // F = sum m_k
+   std::uintmax_t edges = 0; // E - 1 = sum k m_k
+   std::uintmax_t faces = 0; // F = sum m_k
+   std::uintmax_t k = 2;     // the next count is m_k
+
+   void operator()(std::uintmax_t m_k)
+   {
+      edges += k * m_k;
+      faces += m_k;
+      ++k;
+   }
 };
 
 // Whether a face count is negative; for an unsigned type there is no comparison, which would always be false.
@@ -93,22 +103,6 @@ std::pair<bool, ForwardIt> check_hyper_catalan_type(ForwardIt first, ForwardIt l
    return {true, first_trailing_zero};
 }
 
-// The counts of the type [first, last), in which the i-th count is m_(i+2), the number of (i + 3)-gons. The type must
-// be checked by check_hyper_catalan_type, or be geode's bound m + e_2 of a checked type, so that no sum overflows.
-template <class InputIt>
-hyper_catalan_counts hyper_catalan_count(InputIt first, InputIt last)
-{
-   hyper_catalan_counts counts{0, 0, 0};
-   for(std::uintmax_t k = 2; first != last; ++first, ++k)
-   {
-      std::uintmax_t mk = *first;
-      counts.vertices += (k - 1) * mk;
-      counts.edges += k * mk;
-      counts.faces += mk;
-   }
-   return counts;
-}
-
 // scale * binomial(n, k), for 0 <= k <= n and scale > 0. Within the factorial table binomial_coefficient is exact to
 // rounding. Beyond it the product of the ratios (n - k + i) / i, i = 1 ... min(k, n - k), is used, started from scale:
 // each ratio is at least 1, so no partial product exceeds the result, and so scale = 1 / n gives binomial(n, k) / n
@@ -144,7 +138,7 @@ T powered_hyper_catalan(unsigned r, ForwardIt first, ForwardIt last, Policy cons
 {
    BOOST_MATH_STD_USING
    constexpr auto function = "boost::math::hyper_catalan<%1%>(m)";
-   auto counts = hyper_catalan_count(first, last);
+   auto counts = std::for_each(first, last, hyper_catalan_counts());
    if(counts.faces == 0)
       return T(1);
    if(r == 0)
@@ -275,7 +269,7 @@ T geode_imp(ForwardIt first, ForwardIt last, Policy const& pol)
    auto checked = check_hyper_catalan_type<T>(first, last, function, pol);
    if (!checked.first)
       return std::numeric_limits<T>::quiet_NaN();
-   auto counts = hyper_catalan_count(first, checked.second);
+   auto counts = std::for_each(first, checked.second, hyper_catalan_counts());
    if(counts.faces == 0)
       return T(1);
    // G_m <= C_(m + e_2), by the lesser-sum identity C_n = sum_j G_(n - e_j); it overflows only if that does.
