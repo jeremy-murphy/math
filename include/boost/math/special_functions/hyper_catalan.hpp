@@ -186,7 +186,15 @@ T geode_at(ForwardIt first, ForwardIt last, Policy const& pol)
    // P[b * slots + i] = sum_{j < i + 2} [t^b] S^j, for the shape in slot i: the (i + 3)-gon, with variable t_(i+2). G_b
    // needs P and G only at points below b, so one pass in index order fills both.
    std::vector<T> P(slots * size), G(size);
-   std::vector<unsigned> b(slots), offset(slots);
+   std::vector<unsigned> b(slots);
+   // The odometer that counts the points a: a wheel per slot, holding a's digit there and that digit's limit.
+   struct wheel
+   {
+      unsigned limit;
+      unsigned value;
+   };
+   std::vector<wheel> odometer(slots);
+   auto at_zero = [](unsigned limit) { return wheel{limit, 0u}; };
    for(std::size_t index = 0; index < size; ++index)
    {
       auto digit = [index](auto m, std::size_t s) { return index / s % (m + 1); };
@@ -208,10 +216,9 @@ T geode_at(ForwardIt first, ForwardIt last, Policy const& pol)
          if(b[i] == 0)
             continue;
          std::size_t c_index = index - stride[i];
-         // Sum over a <= b - e_i, with b - e_i in place and an odometer on the digits of a; (b - e_i) - a has linear
-         // index c_index - a_index.
-         --b[i];
-         std::fill(offset.begin(), offset.end(), 0u);
+         // Sum over a <= b - e_i, counted by the odometer; (b - e_i) - a has linear index c_index - a_index.
+         std::transform(b.cbegin(), b.cend(), odometer.begin(), at_zero);
+         --odometer[i].limit;
          std::size_t a_index = 0;
          while(true)
          {
@@ -219,19 +226,18 @@ T geode_at(ForwardIt first, ForwardIt last, Policy const& pol)
             std::size_t s = 0;
             for(; s < slots; ++s)
             {
-               if(offset[s] < b[s])
+               if(odometer[s].value < odometer[s].limit)
                {
-                  ++offset[s];
+                  ++odometer[s].value;
                   a_index += stride[s];
                   break;
                }
-               a_index -= offset[s] * stride[s];
-               offset[s] = 0;
+               a_index -= odometer[s].value * stride[s];
+               odometer[s].value = 0;
             }
             if(s == slots)
                break;
          }
-         ++b[i];
       }
       G[index] = total.value();
    }
