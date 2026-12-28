@@ -49,8 +49,8 @@ namespace detail {
 
 // The edge and face counts of a type, less their minimum values: E - 1 = sum k m_k and F = sum m_k, both linear in
 // the type. (V - 2 = (E - 1) - F, by Euler's formula V - E + F = 1.) Called on m2, m3, ... in turn, as by
-// std::for_each. The type must be checked by check_hyper_catalan_type, or be geode's bound m + e_2 of a checked type,
-// so that no sum overflows.
+// std::for_each. The type must be checked by check_hyper_catalan_type, or be no larger, count by count, than geode's
+// bound m + e_2 of a checked type, so that no sum overflows.
 struct hyper_catalan_counts
 {
    std::uintmax_t edges = 0; // E - 1 = sum k m_k
@@ -131,14 +131,14 @@ T hyper_catalan_multinomial(InputIt first, InputIt last, Policy const& pol)
    return std::accumulate(first, last, T(1), times_binomial);
 }
 
-// [t^m] S^r = r (r + E - 2)! / ((r + V - 2)! m!) = r / (r + E - 1) binomial(r + E - 1, F) F! / m!, for the type m in
-// [first, last). For r = 0 it is 1 at m = [] and 0 elsewhere; for r = 1 it is the hyper-Catalan number C_m.
-template <class T, class ForwardIt, class Policy>
-T powered_hyper_catalan(unsigned r, ForwardIt first, ForwardIt last, Policy const& pol)
+// [t^m] S^r = r (r + E - 2)! / ((r + V - 2)! m!) = r / (r + E - 1) binomial(r + E - 1, F) F! / m!, for a type m with
+// hyper_catalan_counts counts and multinomial coefficient F! / m!. For r = 0 it is 1 at m = [] and 0 elsewhere; for
+// r = 1 it is the hyper-Catalan number C_m.
+template <class T, class Policy>
+T powered_hyper_catalan(unsigned r, hyper_catalan_counts const& counts, T multinomial, Policy const& pol)
 {
    BOOST_MATH_STD_USING
    constexpr decltype(auto) function = "boost::math::hyper_catalan<%1%>(m)";
-   auto counts = std::for_each(first, last, hyper_catalan_counts());
    if(counts.faces == 0)
       return T(1);
    if(r == 0)
@@ -151,7 +151,7 @@ T powered_hyper_catalan(unsigned r, ForwardIt first, ForwardIt last, Policy cons
    // binomial(n, F) / n <= binomial(n, F) / n * F! / m! <= the result, and F! / m! is a product of binomial coefficients
    // no larger than itself, so nothing overflows unless the result does.
    T result = hyper_catalan_binomial<T>(n, static_cast<unsigned>(counts.faces), T(1) / static_cast<T>(n), pol);
-   result *= hyper_catalan_multinomial<T>(first, last, pol);
+   result *= multinomial;
    result *= static_cast<T>(r);
    if(!(BOOST_MATH_NAMESPACE::isfinite)(result))
       return policies::raise_overflow_error<T>(function, nullptr, pol);
@@ -191,10 +191,12 @@ T geode_at(ForwardIt first, ForwardIt last, Policy const& pol)
    {
       auto digit = [index](auto m, std::size_t s) { return index / s % (m + 1); };
       std::transform(first, last, stride.cbegin(), b.begin(), digit);
-      T sum = powered_hyper_catalan<T>(0, b.begin(), b.end(), pol);
+      auto counts = std::for_each(b.cbegin(), b.cend(), hyper_catalan_counts());
+      auto multinomial = hyper_catalan_multinomial<T>(b.cbegin(), b.cend(), pol);
+      T sum = powered_hyper_catalan<T>(0, counts, multinomial, pol);
       for(std::size_t i = 0; i < slots; ++i)
       {
-         sum += powered_hyper_catalan<T>(static_cast<unsigned>(i + 1), b.begin(), b.end(), pol);
+         sum += powered_hyper_catalan<T>(static_cast<unsigned>(i + 1), counts, multinomial, pol);
          P[i * size + index] = sum;
       }
       // Neumaier's summation, started from the [b = 0] term: with it, the values beyond 2^digits in the tests are
@@ -242,7 +244,9 @@ T hyper_catalan_imp(ForwardIt first, ForwardIt last, Policy const& pol)
    auto checked = check_hyper_catalan_type<T>(first, last, "boost::math::hyper_catalan<%1%>(m)", pol);
    if (!checked.first)
       return std::numeric_limits<T>::quiet_NaN();
-   return powered_hyper_catalan<T>(1, first, checked.second, pol);
+   auto counts = std::for_each(first, checked.second, hyper_catalan_counts());
+   auto multinomial = hyper_catalan_multinomial<T>(first, checked.second, pol);
+   return powered_hyper_catalan<T>(1, counts, multinomial, pol);
 }
 
 template <class T, class ForwardIt, class Policy>
@@ -269,7 +273,9 @@ T geode_imp(ForwardIt first, ForwardIt last, Policy const& pol)
    // G_m <= C_(m + e_2), by the lesser-sum identity C_n = sum_j G_(n - e_j); it overflows only if that does.
    std::vector<unsigned> bound(first, checked.second);
    ++bound[0];
-   T ceiling = powered_hyper_catalan<T>(1, bound.begin(), bound.end(), pol);
+   auto bound_counts = std::for_each(bound.cbegin(), bound.cend(), hyper_catalan_counts());
+   auto bound_multinomial = hyper_catalan_multinomial<T>(bound.cbegin(), bound.cend(), pol);
+   T ceiling = powered_hyper_catalan<T>(1, bound_counts, bound_multinomial, pol);
    if(!(BOOST_MATH_NAMESPACE::isfinite)(ceiling))
       return policies::raise_overflow_error<T>(function, nullptr, pol);
    T result = geode_at<T>(first, checked.second, pol);
