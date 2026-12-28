@@ -100,8 +100,8 @@ void test_listed_values()
    for(unsigned n = 0; n < sizeof(catalan) / sizeof(catalan[0]); ++n)
       CHECK_EQUAL(hyper_catalan<Real>({n}), Real(catalan[n]));
    type empty;
-   CHECK_EQUAL(hyper_catalan<Real>(empty.begin(), empty.end()), Real(1));
-   CHECK_EQUAL(hyper_catalan<Real>({0, 0, 0}), Real(1));
+   CHECK_EQUAL(hyper_catalan<Real>(empty.begin(), empty.end()), Real{1});
+   CHECK_EQUAL(hyper_catalan<Real>({0, 0, 0}), Real{1});
 
    // Figure 3 and the face layers of S on page 398: [type, C].
    struct entry { type m; std::uint64_t value; };
@@ -132,16 +132,16 @@ void test_listed_values()
 
    // Iterators over other integer types, including pointers into an array.
    std::array<int, 3> ints{{2, 1, 1}};
-   CHECK_EQUAL(hyper_catalan<Real>(ints.begin(), ints.end()), Real(495));
+   CHECK_EQUAL(hyper_catalan<Real>(ints.begin(), ints.end()), Real{495});
    std::vector<std::size_t> sizes{1, 1, 1};
-   CHECK_EQUAL(geode<Real>(sizes.begin(), sizes.end()), Real(319));
+   CHECK_EQUAL(geode<Real>(sizes.begin(), sizes.end()), Real{319});
    const long counts[] = {1, 1, 1};
-   CHECK_EQUAL(geode<Real>(std::begin(counts), std::end(counts)), Real(319));
+   CHECK_EQUAL(geode<Real>(std::begin(counts), std::end(counts)), Real{319});
    // Forward iterators that are not random access: the counts are read more than once. The trailing zero is ignored.
    const std::forward_list<unsigned> listed{2, 0, 1, 0};
-   CHECK_EQUAL(hyper_catalan<Real>(listed.begin(), listed.end()), Real(28));
+   CHECK_EQUAL(hyper_catalan<Real>(listed.begin(), listed.end()), Real{28});
    const std::forward_list<short> quadrilateral{0, 1, 0, 0};
-   CHECK_EQUAL(hyper_catalan<Real>(quadrilateral.begin(), quadrilateral.end()), Real(1));
+   CHECK_EQUAL(hyper_catalan<Real>(quadrilateral.begin(), quadrilateral.end()), Real{1});
 }
 
 // Sums of C_m over layers of S, page 397.
@@ -171,7 +171,7 @@ void test_layer_sums()
       Real sum = 0;
       for(unsigned m3 = 0; m3 <= f; ++m3)
          sum += (m3 % 2 ? -1 : 1) * hyper_catalan<Real>({f - m3, m3});
-      CHECK_EQUAL(sum, Real(0));
+      CHECK_EQUAL(sum, Real{0});
    }
 }
 
@@ -256,7 +256,7 @@ void test_near_overflow()
          type m = f.base;
          m[f.slot] = k;
          big exact = hyper_catalan<big>(m.begin(), m.end());
-         if(exact <= big((std::numeric_limits<double>::max)()))
+         if(exact <= big{(std::numeric_limits<double>::max)()})
             CHECK_ULP_CLOSE(static_cast<double>(exact), hyper_catalan<double>(m.begin(), m.end()), 64);
          else
             CHECK_THROW(hyper_catalan<double>(m.begin(), m.end()), std::overflow_error);

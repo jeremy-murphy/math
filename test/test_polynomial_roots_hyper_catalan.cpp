@@ -51,7 +51,7 @@ struct face_layers
    static bool keeps(std::uintmax_t, std::uintmax_t faces, unsigned order) { return faces <= order; }
    static std::size_t max_shape(unsigned order, std::size_t degree)
    {
-      return order == 0 ? (std::min)(std::size_t(1), degree) : degree;
+      return order == 0 ? (std::min)(std::size_t{1}, degree) : degree;
    }
 };
 
@@ -100,7 +100,7 @@ void test_tables()
          CHECK_ULP_CLOSE(public_value(direct, i, false), direct.coefficient[i], 4);
       }
       auto geode = hc::geode_factorization::build<double, hc::vertex_layers>(N, 20);
-      CHECK_EQUAL(geode.tree.size(), N == 0 ? std::size_t(1) : cumulative - partitions[N]);
+      CHECK_EQUAL(geode.tree.size(), N == 0 ? std::size_t{1} : cumulative - partitions[N]);
       if(N > 0)
          for(std::size_t i = 0; i < geode.tree.size(); ++i)
             CHECK_ULP_CLOSE(public_value(geode, i, true), geode.coefficient[i], 4);
@@ -139,29 +139,29 @@ void test_wallis_bootstrapping()
 {
    std::vector<double> wallis{-5, -2, 0, 1};
    // K(-5, 2, 0, 1) = -999.08203125: "clearly a fail".
-   std::complex<double> k = correction<face_layers, Evaluation>(wallis, 3, std::complex<double>(0));
+   std::complex<double> k = correction<face_layers, Evaluation>(wallis, 3, std::complex<double>{0});
    CHECK_ULP_CLOSE(-999.08203125, k.real(), 4);
    CHECK_EQUAL(k.imag(), 0.0);
    // From x = 2, f(x + 2) = -1 + 10x + 6x^2 + x^3 and K(-1, -10, 6, 1) = 0.0945345708, exactly in decimal.
-   k = correction<face_layers, Evaluation>(wallis, 3, std::complex<double>(2));
+   k = correction<face_layers, Evaluation>(wallis, 3, std::complex<double>{2});
    CHECK_ULP_CLOSE(0.0945345708, k.real(), 16);
    // Bootstrapping from 2.0945 gives 2.0945514815423265098, "agreeing with our computer to 16 decimal places": the
    // paper's arithmetic was double precision (it prints f(2.0945) = -0.000574591374999045 for -0.000574591375).
-   k = correction<face_layers, Evaluation>(wallis, 3, std::complex<double>(2.0945));
+   k = correction<face_layers, Evaluation>(wallis, 3, std::complex<double>{2.0945});
    CHECK_ULP_CLOSE(2.0945514815423265098, 2.0945 + k.real(), 2);
 
    using boost::multiprecision::cpp_bin_float_50;
    std::vector<cpp_bin_float_50> wallis50{-5, -2, 0, 1};
    using boost::multiprecision::cpp_complex_50;
-   cpp_complex_50 x0(cpp_bin_float_50(2));
+   cpp_complex_50 x0{cpp_bin_float_50{2}};
    detail::series_stepper<cpp_bin_float_50, face_layers, Evaluation> stepper(3, 3);
    auto k50 = stepper.correction(wallis50.cbegin(), wallis50.cend(), x0);
-   CHECK_LE(abs(k50.real() - cpp_bin_float_50("0.0945345708")), cpp_bin_float_50(1e-45));
+   CHECK_LE(abs(k50.real() - cpp_bin_float_50{"0.0945345708"}), cpp_bin_float_50{1e-45});
    // In exact arithmetic that step's error is that of the truncation, of order (5e-5)^5.
-   x0 = cpp_complex_50(cpp_bin_float_50("2.0945"));
+   x0 = cpp_complex_50{cpp_bin_float_50{"2.0945"}};
    auto x1 = x0 + stepper.correction(wallis50.cbegin(), wallis50.cend(), x0);
-   CHECK_LE(abs(x1.real() - cpp_bin_float_50("2.09455148154232659148238654057930296385730610562823918030")),
-            cpp_bin_float_50(1e-19));
+   CHECK_LE(abs(x1.real() - cpp_bin_float_50{"2.09455148154232659148238654057930296385730610562823918030"}),
+            cpp_bin_float_50{1e-19});
 }
 
 // Under face layers the direct sum and the Geode factorization are the same polynomial in the t_k. Far from a root
@@ -171,9 +171,9 @@ void test_forms_agree()
    using Real = boost::multiprecision::cpp_bin_float_50;
    using Complex = boost::multiprecision::cpp_complex_50;
    std::vector<std::vector<Real> > polynomials = {
-      {-5, -2, 0, 1}, {1, -6, 0, 8}, {3, -1, 2, -4, 1, Real(1) / 2}, {1, 2, 3, 4, 5, 6, 7}};
-   std::vector<Complex> points = {Complex(Real("0.1")), Complex(Real("0.3"), Real("0.2")),
-                                  Complex(Real("-0.2"), Real("0.05")), Complex(Real(2))};
+      {-5, -2, 0, 1}, {1, -6, 0, 8}, {3, -1, 2, -4, 1, Real{1} / 2}, {1, 2, 3, 4, 5, 6, 7}};
+   std::vector<Complex> points = {Complex{Real{"0.1"}}, Complex{Real{"0.3"}, Real{"0.2"}},
+                                  Complex{Real{"-0.2"}, Real{"0.05"}}, Complex{Real{2}}};
    for(auto const& p : polynomials)
       for(unsigned N = 0; N < 5; ++N)
       {
@@ -182,7 +182,7 @@ void test_forms_agree()
          for(auto const& x0 : points)
          {
             Complex a = direct.correction(p.cbegin(), p.cend(), x0), b = geode.correction(p.cbegin(), p.cend(), x0);
-            CHECK_LE(Real(abs(a - b)), Real(1e-40) * Real(abs(a)));
+            CHECK_LE(Real{abs(a - b)}, Real{1e-40} * Real{abs(a)});
          }
       }
 }
@@ -197,7 +197,7 @@ void test_classical_steps()
    {
       double f = 8 * x * x * x - 6 * x + 1, df = 24 * x * x - 6, ddf = 48 * x;
       detail::series_stepper<double, hc::vertex_layers, Evaluation> newton(0, 3), chebyshev(1, 3);
-      std::complex<double> x0(x);
+      std::complex<double> x0{x};
       double expected = x - f / df;
       CHECK_LE(std::abs(newton.correction(p.cbegin(), p.cend(), x0) + x0 - expected),
                8 * std::numeric_limits<double>::epsilon());
@@ -215,26 +215,26 @@ void test_convergence_order()
    using Complex = boost::multiprecision::cpp_complex_100;
    // Wallis's cubic has its real root outside the unit disc, where the step works on the reversed polynomial;
    // 8x^3 - 6x + 1 has one inside it.
-   std::vector<std::vector<Real> > polynomials{{-5, -2, 0, 1}, {1, -6, 0, 8}, {-Real(1) / 2, 1, 0, 0, 0, 1}};
-   std::vector<Real> starts{Real(2), Real("0.17"), Real("0.47")};
+   std::vector<std::vector<Real> > polynomials{{-5, -2, 0, 1}, {1, -6, 0, 8}, {-Real{1} / 2, 1, 0, 0, 0, 1}};
+   std::vector<Real> starts{Real{2}, Real{"0.17"}, Real{"0.47"}};
    for(std::size_t j = 0; j < polynomials.size(); ++j)
    {
       std::vector<Real> const& p = polynomials[j];
       std::size_t const degree = p.size() - 1;
       detail::series_stepper<Real, Truncation, Evaluation> reference(4, degree);
-      Complex root = reference.refine(p.cbegin(), p.cend(), Complex(starts[j]));
-      CHECK_LE(Real(abs(detail::horner(p.cbegin(), p.cend(), root))), Real(1e-90));
+      Complex root = reference.refine(p.cbegin(), p.cend(), Complex{starts[j]});
+      CHECK_LE(Real{abs(detail::horner(p.cbegin(), p.cend(), root))}, Real{1e-90});
       for(unsigned N = 0; N < 6; ++N)
       {
          detail::series_stepper<Real, Truncation, Evaluation> stepper(N, degree);
-         Real delta1("1e-3"), delta2("1e-4");
+         Real delta1{"1e-3"}, delta2{"1e-4"};
          auto r1 = stepper.step(p.cbegin(), p.cend(), root + delta1);
          auto r2 = stepper.step(p.cbegin(), p.cend(), root + delta2);
          CHECK_TRUE(r1.outcome == detail::step_outcome::moved);
          CHECK_TRUE(r2.outcome == detail::step_outcome::moved);
          Real e1 = abs(r1.x - root), e2 = abs(r2.x - root);
          Real order = log(e1 / e2) / log(delta1 / delta2);
-         CHECK_LE(abs(order - Real(N + 2)), Real("0.3"));
+         CHECK_LE(abs(order - Real(N + 2)), Real{"0.3"});
       }
    }
 }
@@ -245,17 +245,17 @@ void test_refine()
    detail::series_stepper<double, hc::vertex_layers, hc::direct_sum> stepper(2, 3);
    std::vector<double> const wallis{-5, -2, 0, 1};
    auto const before = stepper.iterations();
-   std::complex<double> root = stepper.refine(wallis.cbegin(), wallis.cend(), std::complex<double>(2));
+   std::complex<double> root = stepper.refine(wallis.cbegin(), wallis.cend(), std::complex<double>{2});
    CHECK_ULP_CLOSE(2.0945514815423265915, root.real(), 2);
    CHECK_LE(stepper.iterations() - before, std::uintmax_t(4));
    // The complex pair -1.0472757407711633 +- 1.1359398106897... i.
-   root = stepper.refine(wallis.cbegin(), wallis.cend(), std::complex<double>(-1, 1));
+   root = stepper.refine(wallis.cbegin(), wallis.cend(), std::complex<double>{-1, 1});
    CHECK_LE(std::abs(detail::horner(wallis.cbegin(), wallis.cend(), root)),
             32 * std::numeric_limits<double>::epsilon());
    CHECK_LE(std::abs(root + std::conj(root) + 2.0945514815423265915), 8 * std::numeric_limits<double>::epsilon());
    // From the paper's failed start x = 0 the iterates stay real and stall near the critical point -sqrt(2/3), where |p|
    // is least on the real line; off the axis the damped steps descend to a root.
-   root = stepper.refine(wallis.cbegin(), wallis.cend(), std::complex<double>(0, 0.5));
+   root = stepper.refine(wallis.cbegin(), wallis.cend(), std::complex<double>{0, 0.5});
    CHECK_LE(std::abs(detail::horner(wallis.cbegin(), wallis.cend(), root)),
             64 * std::numeric_limits<double>::epsilon());
 }
@@ -454,8 +454,8 @@ void test_solver(unsigned order, bool high_degree)
    std::vector<double> with_zero_roots{0, 0, -2, 1};
    auto zero_roots = solve(with_zero_roots);
    check_residuals(with_zero_roots, zero_roots);
-   CHECK_EQUAL(std::count(zero_roots.begin(), zero_roots.end(), std::complex<double>(0, 0)), std::ptrdiff_t(2));
-   CHECK_EQUAL(solve({0, 0, 5}).size(), std::size_t(2));
+   CHECK_EQUAL(std::count(zero_roots.begin(), zero_roots.end(), std::complex<double>{0, 0}), std::ptrdiff_t{2});
+   CHECK_EQUAL(solve({0, 0, 5}).size(), std::size_t{2});
 
    std::mt19937_64 generator(0x5eed);
    std::uniform_real_distribution<double> distribution(-2, 2);
@@ -497,7 +497,7 @@ void test_solver(unsigned order, bool high_degree)
    for(auto z : wilkinson)
    {
       long k = std::lround(z.real());
-      CHECK_LE(std::abs(z - std::complex<double>(double(k), 0)), 1e-4);
+      CHECK_LE(std::abs(z - std::complex<double>{double(k), 0}), 1e-4);
       if(k >= 1 && k <= long(integers.size()))
          ++found[k];
    }
@@ -510,7 +510,7 @@ void test_solver(unsigned order, bool high_degree)
    for(auto z : close)
       close_real.push_back(z.real());
    std::sort(close_real.begin(), close_real.end());
-   CHECK_EQUAL(close.size(), std::size_t(3));
+   CHECK_EQUAL(close.size(), std::size_t{3});
    CHECK_LE(std::abs(close_real[1] - 1), 1e-9);
    CHECK_LE(std::abs(close_real[2] - (1 + 1e-5)), 1e-9);
 
@@ -562,7 +562,7 @@ void test_solver(unsigned order, bool high_degree)
       check_residuals(t, roots, 16 * double(n) * eps);
       if(n <= 40 || std::is_same<Strategy, hc::deflation>::value)
          CHECK_EQUAL(std::count_if(roots.cbegin(), roots.cend(), is_complex),
-                     std::ptrdiff_t(0));
+                     std::ptrdiff_t{0});
    }
 
    // (z - 1)^4 + 2^-51 has no real roots: four at 1 + 1.45e-4 exp(i pi (2k + 1) / 4). Near 1 the rounding error in
@@ -578,8 +578,8 @@ void test_solver(unsigned order, bool high_degree)
    auto in_lower_half = [](std::complex<double> z) { return z.imag() < 0; };
    auto upper = std::count_if(no_real.cbegin(), no_real.cend(), in_upper_half);
    auto lower = std::count_if(no_real.cbegin(), no_real.cend(), in_lower_half);
-   CHECK_EQUAL(upper, std::ptrdiff_t(2));
-   CHECK_EQUAL(lower, std::ptrdiff_t(2));
+   CHECK_EQUAL(upper, std::ptrdiff_t{2});
+   CHECK_EQUAL(lower, std::ptrdiff_t{2});
    for(auto z : no_real)
       CHECK_LE(3e-5, std::abs(z - 1.0));
 
@@ -603,22 +603,22 @@ void test_solver(unsigned order, bool high_degree)
       auto roots = solve(p);
       return std::count_if(roots.cbegin(), roots.cend(), is_real);
    };
-   CHECK_EQUAL(real_roots(mandelbrot<double>(5)), std::ptrdiff_t(7));
+   CHECK_EQUAL(real_roots(mandelbrot<double>(5)), std::ptrdiff_t{7});
    for(int n : {10, 14, 20})
-      CHECK_EQUAL(real_roots(mignotte(n, 10)), std::ptrdiff_t(4));
+      CHECK_EQUAL(real_roots(mignotte(n, 10)), std::ptrdiff_t{4});
    for(double c : {10.0, 1e2, 1e3, 1e4})
-      CHECK_EQUAL(real_roots(kameny(c)), std::ptrdiff_t(3));
+      CHECK_EQUAL(real_roots(kameny(c)), std::ptrdiff_t{3});
 
    // The paper's examples. Wallis's cubic: the real root and a conjugate pair.
    auto wallis = solve({-5, -2, 0, 1});
    check_residuals({-5, -2, 0, 1}, wallis, 4 * eps);
-   CHECK_EQUAL(std::count_if(wallis.cbegin(), wallis.cend(), is_real), std::ptrdiff_t(1));
+   CHECK_EQUAL(std::count_if(wallis.cbegin(), wallis.cend(), is_real), std::ptrdiff_t{1});
    for(auto z : wallis)
       if(z.imag() == 0)
          CHECK_ULP_CLOSE(2.0945514815423265915, z.real(), 2);
    // 8x^3 - 6x + 1 = 0 is sin(3 theta) = 1/2: the roots are sin 10, sin 50 and -sin 70 degrees.
    auto trisection = solve({1, -6, 0, 8});
-   CHECK_EQUAL(trisection.size(), std::size_t(3));
+   CHECK_EQUAL(trisection.size(), std::size_t{3});
    const double degree = 3.14159265358979323846 / 180;
    for(double angle : {10.0, 50.0, -70.0})
    {
@@ -643,7 +643,7 @@ void test_solver(unsigned order, bool high_degree)
          term *= ratio;
       }
       auto quintic = solve({-t, 1, 0, 0, 0, 1});
-      CHECK_EQUAL(quintic.size(), std::size_t(5));
+      CHECK_EQUAL(quintic.size(), std::size_t{5});
       double nearest = std::numeric_limits<double>::infinity();
       for(auto z : quintic)
          nearest = (std::min)(nearest, std::abs(z - series));
@@ -655,7 +655,7 @@ void test_solver(unsigned order, bool high_degree)
    std::complex<double> from_array[2];
    std::complex<double>* end = boost::math::tools::polynomial_roots_hyper_catalan<Strategy, Truncation, Evaluation>(
       std::begin(array_coefficients), std::end(array_coefficients), from_array, order);
-   CHECK_EQUAL(end - from_array, std::ptrdiff_t(2));
+   CHECK_EQUAL(end - from_array, std::ptrdiff_t{2});
    for(auto z : from_array)
       CHECK_LE((std::min)(std::abs(z - 1.0), std::abs(z - 2.0)), 16 * eps);
    // A single-pass input range.
@@ -663,13 +663,13 @@ void test_solver(unsigned order, bool high_degree)
    std::vector<std::complex<double> > from_stream;
    boost::math::tools::polynomial_roots_hyper_catalan<Strategy, Truncation, Evaluation>(
       std::istream_iterator<double>(text), std::istream_iterator<double>(), std::back_inserter(from_stream), order);
-   CHECK_EQUAL(from_stream.size(), std::size_t(2));
+   CHECK_EQUAL(from_stream.size(), std::size_t{2});
 #ifdef __cpp_lib_span
    std::span<const double> span_coefficients(array_coefficients);
    std::vector<std::complex<double> > from_span;
    boost::math::tools::polynomial_roots_hyper_catalan<Strategy, Truncation, Evaluation>(
       span_coefficients.begin(), span_coefficients.end(), std::back_inserter(from_span), order);
-   CHECK_EQUAL(from_span.size(), std::size_t(2));
+   CHECK_EQUAL(from_span.size(), std::size_t{2});
 #endif
 
    CHECK_THROW(solve({0, 0}), std::domain_error);
@@ -684,17 +684,17 @@ void test_solver_multiprecision(unsigned order)
    T eps = std::numeric_limits<T>::epsilon();
    auto backward = [](std::vector<T> const& p, C z)
    {
-      return T(boost::math::tools::polynomial_roots_detail::scaled_residual(p, z));
+      return T{boost::math::tools::polynomial_roots_detail::scaled_residual(p, z)};
    };
    std::vector<T> two{-2, 0, 1};
    std::vector<C> roots;
    boost::math::tools::polynomial_roots_hyper_catalan<Strategy, Truncation, Evaluation>(two.begin(), two.end(),
                                                                                       std::back_inserter(roots), order);
-   CHECK_EQUAL(roots.size(), std::size_t(2));
+   CHECK_EQUAL(roots.size(), std::size_t{2});
    for(auto const& z : roots)
    {
-      CHECK_LE(T(abs(abs(z.real()) - sqrt(T(2)))), 4 * eps * sqrt(T(2)));
-      CHECK_LE(T(abs(z.imag())), 4 * eps);
+      CHECK_LE(T{abs(abs(z.real()) - sqrt(T{2}))}, 4 * eps * sqrt(T{2}));
+      CHECK_LE(T{abs(z.imag())}, 4 * eps);
    }
    // A type with expression templates on.
    using D = boost::multiprecision::cpp_dec_float_50;
@@ -703,11 +703,11 @@ void test_solver_multiprecision(unsigned order)
    boost::math::tools::polynomial_roots_hyper_catalan<Strategy, Truncation, Evaluation>(
       two_dec.begin(), two_dec.end(), std::back_inserter(dec_roots), order);
    for(auto const& z : dec_roots)
-      CHECK_LE(D(abs(abs(z.real()) - sqrt(D(2)))), 16 * std::numeric_limits<D>::epsilon());
+      CHECK_LE(D{abs(abs(z.real()) - sqrt(D{2}))}, 16 * std::numeric_limits<D>::epsilon());
 
    std::mt19937_64 generator(0xbee5);
    std::normal_distribution<double> normal;
-   auto standard_normal = [&]() { return T(normal(generator)); };
+   auto standard_normal = [&]() { return T{normal(generator)}; };
    std::vector<T> kac(21);
    std::generate(kac.begin(), kac.end(), standard_normal);
    std::vector<T> repeated{2, -3, 0, 1}; // (x - 1)^2 (x + 2)
@@ -757,12 +757,12 @@ void test_lengthened_steps()
    for(unsigned order : {0u, 1u, 2u, 3u})
    {
       auto const exponential = solve(truncated_exponential(50), order);
-      CHECK_EQUAL(exponential.roots, std::size_t(50));
+      CHECK_EQUAL(exponential.roots, std::size_t{50});
       CHECK_LE(double(exponential.iterations) / 50, 20.0);
       CHECK_EQUAL(exponential.fell_back, false);
    }
    auto const pair = solve(kameny(1000), 1);
-   CHECK_EQUAL(pair.roots, std::size_t(9));
+   CHECK_EQUAL(pair.roots, std::size_t{9});
    CHECK_EQUAL(pair.fell_back, false);
 }
 
@@ -805,7 +805,7 @@ void test_polish()
       for(int k = 1; k <= (std::min)(int(roots.size()), n); ++k)
       {
          // Descending in k, so the k-th largest root.
-         double exact(cos(boost::math::constants::pi<cpp_bin_float_50>() * (2 * k - 1) / (2 * n)));
+         double exact{cos(boost::math::constants::pi<cpp_bin_float_50>() * (2 * k - 1) / (2 * n))};
          CHECK_LE(std::abs(roots[n - k] - exact), tolerance);
       }
    }
@@ -813,16 +813,16 @@ void test_polish()
    // (z - 1)^4 + 2^-51: 1 + 2^(-51/4) exp(i pi (2k + 1) / 4), k = 0 ... 3.
    std::vector<double> perturbed{1 + std::ldexp(1.0, -51), -4, 6, -4, 1};
    auto cluster = solve(perturbed);
-   CHECK_EQUAL(cluster.size(), std::size_t(4));
+   CHECK_EQUAL(cluster.size(), std::size_t{4});
    for(auto z : cluster)
    {
       double nearest = std::numeric_limits<double>::infinity();
       for(int k = 0; k < 4; ++k)
       {
          cpp_bin_float_50 angle = boost::math::constants::pi<cpp_bin_float_50>() * (2 * k + 1) / 4;
-         cpp_bin_float_50 radius = pow(cpp_bin_float_50(2), cpp_bin_float_50(-51) / 4);
-         double real(1 + radius * cos(angle)), imag(radius * sin(angle));
-         nearest = (std::min)(nearest, std::abs(z - std::complex<double>(real, imag)));
+         cpp_bin_float_50 radius = pow(cpp_bin_float_50{2}, cpp_bin_float_50{-51} / 4);
+         double real{1 + radius * cos(angle)}, imag{radius * sin(angle)};
+         nearest = (std::min)(nearest, std::abs(z - std::complex<double>{real, imag}));
       }
       CHECK_LE(nearest, 4 * eps);
    }
@@ -835,7 +835,7 @@ void test_polish()
    CHECK_EQUAL(wide_roots.size(), integers.size());
    std::sort(wide_roots.begin(), wide_roots.end(), by_real_part);
    for(std::size_t i = 0; i < (std::min)(wide_roots.size(), integers.size()); ++i)
-      CHECK_LE(cpp_bin_float_50(abs(wide_roots[i] - C(integers[i]))),
+      CHECK_LE(cpp_bin_float_50{abs(wide_roots[i] - C{integers[i]})},
                4 * std::numeric_limits<cpp_bin_float_50>::epsilon() * integers[i]);
 
    // Wilkinson's polynomial of degree 20, whose rounded coefficients move its roots, against the roots of the same
@@ -894,7 +894,7 @@ void test_polish()
    check_against_wide(solve, mandelbrot<double>(5), 4 * eps);
    auto mandelbrot_6 = check_against_wide(solve, mandelbrot<double>(6), 1e-10);
    CHECK_EQUAL(std::count_if(mandelbrot_6.cbegin(), mandelbrot_6.cend(), is_real),
-               std::ptrdiff_t(9));
+               std::ptrdiff_t{9});
    // newton_polygon_seeds, whose candidates are not every root, so that its fallback starts afresh, by the compensated
    // scheme too: with Horner's scheme there, the polish then took two roots to one and missed a neighbour, by up to
    // 0.55 on L_40, Zeng's polynomials, p_6 and the truncated exponential of degree 100.
@@ -915,9 +915,9 @@ void test_polish()
    std::vector<C> mandelbrot_roots;
    boost::math::tools::polynomial_roots_hyper_catalan(wide_mandelbrot.begin(), wide_mandelbrot.end(),
                                                       std::back_inserter(mandelbrot_roots));
-   CHECK_EQUAL(mandelbrot_roots.size(), std::size_t(127));
+   CHECK_EQUAL(mandelbrot_roots.size(), std::size_t{127});
    CHECK_EQUAL(std::count_if(mandelbrot_roots.cbegin(), mandelbrot_roots.cend(), is_real),
-               std::ptrdiff_t(19));
+               std::ptrdiff_t{19});
 }
 
 } // namespace

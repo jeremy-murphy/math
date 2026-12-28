@@ -126,9 +126,9 @@ T hyper_catalan_multinomial(InputIt first, InputIt last, Policy const& pol)
    auto times_binomial = [partial = unsigned{0}, &pol](T product, unsigned faces) mutable
    {
       partial += faces;
-      return faces == 0 || faces == partial ? product : product * hyper_catalan_binomial(partial, faces, T(1), pol);
+      return faces == 0 || faces == partial ? product : product * hyper_catalan_binomial(partial, faces, T{1}, pol);
    };
-   return std::accumulate(first, last, T(1), times_binomial);
+   return std::accumulate(first, last, T{1}, times_binomial);
 }
 
 // [t^m] S^r = r (r + E - 2)! / ((r + V - 2)! m!) = r / (r + E - 1) binomial(r + E - 1, F) F! / m!, for a type m with
@@ -140,9 +140,9 @@ T powered_hyper_catalan(unsigned r, hyper_catalan_counts const& counts, T multin
    BOOST_MATH_STD_USING
    constexpr decltype(auto) function = "boost::math::hyper_catalan<%1%>(m)";
    if(counts.faces == 0)
-      return T(1);
+      return T{1};
    if(r == 0)
-      return T(0);
+      return T{0};
    // counts.edges is E - 1, so n = r + E - 1:
    std::uintmax_t top = counts.edges + r;
    if(top > (std::numeric_limits<unsigned>::max)() || top < counts.edges)
@@ -150,13 +150,13 @@ T powered_hyper_catalan(unsigned r, hyper_catalan_counts const& counts, T multin
    unsigned n = static_cast<unsigned>(top);
    // binomial(n, F) / n <= binomial(n, F) / n * F! / m! <= the result, and F! / m! is a product of binomial coefficients
    // no larger than itself, so nothing overflows unless the result does.
-   T result = hyper_catalan_binomial<T>(n, static_cast<unsigned>(counts.faces), T(1) / static_cast<T>(n), pol);
+   T result = hyper_catalan_binomial<T>(n, static_cast<unsigned>(counts.faces), T{1} / static_cast<T>(n), pol);
    result *= multinomial;
    result *= static_cast<T>(r);
    if(!(BOOST_MATH_NAMESPACE::isfinite)(result))
       return policies::raise_overflow_error<T>(function, nullptr, pol);
    // The exact value is an integer, so remove the rounding error of the products and the division:
-   return ceil(result - T(0.5));
+   return ceil(result - T{0.5});
 }
 
 // The Geode coefficient G_m of the type m in [first, last), from the coefficients on the box {b : b <= m}, indexed in
@@ -202,7 +202,7 @@ T geode_at(ForwardIt first, ForwardIt last, Policy const& pol)
       std::generate_n(P.begin() + index * slots, slots, running_sum);
       // Neumaier's summation, started from the [b = 0] term: with it, the values beyond 2^digits in the tests are
       // within 1 ulp, where plain summation was out by up to 29.
-      compensated_sum<T> total(index == 0 ? T(1) : T(0));
+      compensated_sum<T> total{index == 0 ? T{1} : T{0}};
       for(std::size_t i = 0; i < slots; ++i)
       {
          if(b[i] == 0)
@@ -261,7 +261,7 @@ T geode_imp(ForwardIt first, ForwardIt last, Policy const& pol)
       return std::numeric_limits<T>::quiet_NaN();
    auto counts = std::for_each(first, checked.second, hyper_catalan_counts());
    if(counts.faces == 0)
-      return T(1);
+      return T{1};
    // geode_at's table P has slots * prod (m_k + 1) entries, one per slot on the box {b : b <= m}, which must fit in
    // size_t; a product that doesn't is marked 0.
    auto times_radix = [](std::size_t product, std::size_t m)
@@ -282,7 +282,7 @@ T geode_imp(ForwardIt first, ForwardIt last, Policy const& pol)
    T result = geode_at<T>(first, checked.second, pol);
    if(!(BOOST_MATH_NAMESPACE::isfinite)(result))
       return policies::raise_overflow_error<T>(function, nullptr, pol);
-   return ceil(result - T(0.5));
+   return ceil(result - T{0.5});
 }
 
 } // namespace detail

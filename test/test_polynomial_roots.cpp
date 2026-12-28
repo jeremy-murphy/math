@@ -342,7 +342,7 @@ void test_finish_roots_hooks()
          for(int i = 0; i < 100; ++i)
          {
             auto const step = newton_correction(p, z);
-            if(step == complex(0))
+            if(step == complex{0})
                break;
             z -= step;
          }
@@ -363,7 +363,7 @@ void test_finish_roots_hooks()
    // polish without fallback_start, restart it from the candidate where the merge dropped it, and freeze the root kept
    // for it; Horner's starts it from 1, frozen.
    double const nan = std::numeric_limits<double>::quiet_NaN();
-   complex const candidate(1.2, 0.1), polished(1), dropped(nan, nan);
+   complex const candidate{1.2, 0.1}, polished{1}, dropped{nan, nan};
    auto const restarted = compensated_polish().fallback_start(p, candidate, polished, dropped);
    CHECK_EQUAL(restarted.z, candidate);
    CHECK_EQUAL(restarted.frozen, false);

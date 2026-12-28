@@ -93,14 +93,14 @@ auto from_roots(std::vector<Real> const& roots)
    // p (z - r), whose coefficient of z^i is p_(i-1) - r p_i.
    auto times_linear = [](std::vector<Real> const& p, Real const& r)
    {
-      auto coefficient = [&r](Real const& previous, Real const& c) { return Real(previous - r * c); };
+      auto coefficient = [&r](Real const& previous, Real const& c) { return Real{previous - r * c}; };
       std::vector<Real> q(p.size() + 1);
       q.front() = -(r * p.front());
       std::transform(p.cbegin(), std::prev(p.cend()), std::next(p.cbegin()), std::next(q.begin()), coefficient);
       q.back() = p.back();
       return q;
    };
-   return std::accumulate(roots.cbegin(), roots.cend(), std::vector<Real>(1, Real(1)), times_linear);
+   return std::accumulate(roots.cbegin(), roots.cend(), std::vector<Real>(1, Real{1}), times_linear);
 }
 
 // The polynomial with each root repeated its multiplicity times.
@@ -109,7 +109,7 @@ auto from_multiple_roots(std::vector<std::pair<double, int> > const& roots)
 {
    std::vector<Real> listed;
    for(auto const& root : roots)
-      std::fill_n(std::back_inserter(listed), root.second, Real(root.first));
+      std::fill_n(std::back_inserter(listed), root.second, Real{root.first});
    return from_roots(listed);
 }
 
@@ -133,8 +133,8 @@ auto make_polynomial(std::int64_t which, std::size_t n)
    case chebyshev:
    {
       // T_(k+1) = 2 z T_k - T_(k-1).
-      auto twice = [](Real const& c) { return Real(2 * c); };
-      std::vector<Real> a{Real(1)}, b{Real(0), Real(1)};
+      auto twice = [](Real const& c) { return Real{2 * c}; };
+      std::vector<Real> a{Real{1}}, b{Real{0}, Real{1}};
       for(std::size_t k = 1; k < n; ++k)
       {
          std::vector<Real> c(b.size() + 1);
@@ -148,13 +148,13 @@ auto make_polynomial(std::int64_t which, std::size_t n)
    case wilkinson:
    {
       std::vector<Real> roots(n);
-      std::iota(roots.begin(), roots.end(), Real(1));
+      std::iota(roots.begin(), roots.end(), Real{1});
       return from_roots(roots);
    }
    case graded:
    {
       int k = 0;
-      auto next_root = [&k] { return Real(std::pow(10.0, -double(++k))); };
+      auto next_root = [&k] { return Real{std::pow(10.0, -double(++k))}; };
       std::vector<Real> roots(n);
       std::generate(roots.begin(), roots.end(), next_root);
       return from_roots(roots);
@@ -162,14 +162,14 @@ auto make_polynomial(std::int64_t which, std::size_t n)
    case mandelbrot:
    {
       // z p^2 + 1, whose coefficient of z^(k+1) gathers p_i p_(k-i) in increasing i.
-      std::vector<Real> p{Real(1)};
+      std::vector<Real> p{Real{1}};
       while(p.size() < n + 1)
       {
          std::vector<Real> next(2 * p.size());
          auto term = std::next(next.begin());
          for(auto const& c : p)
          {
-            auto add_product = [&c](Real const& d, Real const& sum) { return Real(sum + c * d); };
+            auto add_product = [&c](Real const& d, Real const& sum) { return Real{sum + c * d}; };
             std::transform(p.cbegin(), p.cend(), term, term, add_product);
             ++term;
          }
@@ -181,9 +181,9 @@ auto make_polynomial(std::int64_t which, std::size_t n)
    case truncated_exponential:
    {
       // 1 / k!, each from the last.
-      auto next_term = [](Real const& term, Real const& k) { return Real(term / k); };
+      auto next_term = [](Real const& term, Real const& k) { return Real{term / k}; };
       std::vector<Real> p(n + 1);
-      std::iota(p.begin(), p.end(), Real(0));
+      std::iota(p.begin(), p.end(), Real{0});
       p.front() = 1;
       std::partial_sum(p.begin(), p.end(), p.begin(), next_term);
       return p;
@@ -191,9 +191,9 @@ auto make_polynomial(std::int64_t which, std::size_t n)
    case laguerre:
    {
       // (-1)^k binomial(n, k) / k!, each from the last.
-      auto next_term = [n](Real const& term, Real const& k) { return Real(-term * (Real(n) - k + 1) / (k * k)); };
+      auto next_term = [n](Real const& term, Real const& k) { return Real{-term * (Real(n) - k + 1) / (k * k)}; };
       std::vector<Real> p(n + 1);
-      std::iota(p.begin(), p.end(), Real(0));
+      std::iota(p.begin(), p.end(), Real{0});
       p.front() = 1;
       std::partial_sum(p.begin(), p.end(), p.begin(), next_term);
       return p;
@@ -223,16 +223,16 @@ auto make_polynomial(std::int64_t which, std::size_t n)
       return from_multiple_roots<Real>({{0.9, 18}, {1, 10}, {1.1, 16}});
    case reverse_wilkinson:
    {
-      auto reciprocal = [](Real const& k) { return Real(1 / k); };
+      auto reciprocal = [](Real const& k) { return Real{1 / k}; };
       std::vector<Real> roots(n);
-      std::iota(roots.begin(), roots.end(), Real(1));
+      std::iota(roots.begin(), roots.end(), Real{1});
       std::transform(roots.begin(), roots.end(), roots.begin(), reciprocal);
       return from_roots(roots);
    }
    case shifted_powers:
    {
       auto j = -int(n / 2);
-      auto next_root = [&j] { return Real(std::ldexp(1.0, j++) - 3); };
+      auto next_root = [&j] { return Real{std::ldexp(1.0, j++) - 3}; };
       std::vector<Real> roots(n);
       std::generate(roots.begin(), roots.end(), next_root);
       return from_roots(roots);
@@ -288,9 +288,9 @@ auto backward_ulps(std::vector<Real> const& p, Roots const& roots)
    using Complex = typename Roots::value_type;
    auto worse = [&p](Real const& worst, Complex const& z)
    {
-      return (std::max)(worst, Real(bmt::polynomial_roots_detail::scaled_residual(p, z)));
+      return (std::max)(worst, Real{bmt::polynomial_roots_detail::scaled_residual(p, z)});
    };
-   auto const worst = std::accumulate(roots.cbegin(), roots.cend(), Real(0), worse);
+   auto const worst = std::accumulate(roots.cbegin(), roots.cend(), Real{0}, worse);
    return static_cast<double>(worst / std::numeric_limits<Real>::epsilon());
 }
 
@@ -306,7 +306,7 @@ auto const& reference_roots(std::vector<double> const& p)
    {
       auto to_double = [](Wide const& w)
       {
-         return std::complex<double>(static_cast<double>(w.real()), static_cast<double>(w.imag()));
+         return std::complex<double>{static_cast<double>(w.real()), static_cast<double>(w.imag())};
       };
       std::vector<cpp_bin_float_100> const q(p.cbegin(), p.cend());
       std::vector<Wide> exact;

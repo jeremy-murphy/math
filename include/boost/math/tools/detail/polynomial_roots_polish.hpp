@@ -447,7 +447,7 @@ BOOST_MATH_FORCEINLINE compensated_term<Real> compensated_step(
 template <class Complex, class Real>
 auto rounded_sum(compensated_value<Real> const& v)
 {
-   return Complex(v.fr + v.gr, v.fi + v.gi);
+   return Complex{v.fr + v.gr, v.fi + v.gi};
 }
 
 // The polynomial with the coefficients [first, last), of which there is at least one, in ascending order, at w by the
@@ -505,7 +505,7 @@ template <class InputIt, class Complex, class WorkIt, class OutputIt>
 auto taylor_prefix(InputIt first, InputIt last, Complex const& w0, std::size_t K, WorkIt work, OutputIt b)
 {
    using Real = typename std::iterator_traits<InputIt>::value_type;
-   auto to_complex = [](Real const& a) { return Complex(a); };
+   auto to_complex = [](Real const& a) { return Complex{a}; };
    std::size_t const n = std::transform(first, last, work, to_complex) - work - 1;
    for(std::size_t j = 0; j <= K; ++j)
    {
@@ -520,7 +520,7 @@ auto taylor_prefix(InputIt first, InputIt last, Complex const& w0, std::size_t K
 template <class BidirIt, class Complex>
 auto horner(BidirIt first, BidirIt last, Complex const& w)
 {
-   Complex f(*--last);
+   Complex f{*--last};
    while(last != first)
       f = f * w + *--last;
    return f;
@@ -536,16 +536,16 @@ auto compensated_taylor_prefix(BidirIt first, BidirIt last, Complex const& w, st
    using Real = detail::real_from_complex_t<Complex>;
    BOOST_MATH_NAMESPACE::detail::two_product<Real> const product;
    Real const wr = w.real(), wi = w.imag(), modulus = abs(w);
-   compensated_value<Real> f{*--last, Real(0), Real(0), Real(0)};
+   compensated_value<Real> f{*--last, Real{0}, Real{0}, Real{0}};
    Real scale = abs(f.fr), derivative_scale = 0;
-   std::fill(b + 1, b + K + 1, Complex(0));
+   std::fill(b + 1, b + K + 1, Complex{0});
    while(last != first)
    {
       Real const& a = *--last;
       // b_j <- b_j w + b_(j-1), from the top so that each reads the previous b_(j-1).
       for(std::size_t j = K; j > 1; --j)
          b[j] = b[j] * w + b[j - 1];
-      b[1] = b[1] * w + Complex(f.fr, f.fi);
+      b[1] = b[1] * w + Complex{f.fr, f.fi};
       derivative_scale = derivative_scale * modulus + scale;
       scale = scale * modulus + abs(a);
       f = compensated_step(product, f, wr, wi, a).value;
@@ -666,7 +666,7 @@ BOOST_MATH_EXPORT struct plain_polish
    {
       using Real = detail::real_from_complex_t<Complex>;
       Real const nan = std::numeric_limits<Real>::quiet_NaN();
-      return Complex(nan, nan);
+      return Complex{nan, nan};
    }
 
    // Where polishing took the candidate, frozen if acceptable.
@@ -764,7 +764,7 @@ public:
       auto const derivative_scale =
          polynomial_roots_detail::compensated_taylor_prefix(first, last, w, b_last - b_first - 1, b_first);
       if(!(abs(b_first[1]) > 16 * Real(n) * tools::epsilon<Real>() * derivative_scale))
-         b_first[1] = polynomial_roots_detail::compensated_horner_derivative(first, last, w, Real(abs(w))).df;
+         b_first[1] = polynomial_roots_detail::compensated_horner_derivative(first, last, w, Real{abs(w)}).df;
    }
 
    template <class RandomIt, class Complex>
@@ -780,7 +780,7 @@ public:
    {
       using std::abs;
       using Real = detail::real_from_complex_t<Complex>;
-      return abs(s) <= 4 * tools::epsilon<Real>() * abs(w) ? Complex(0) : s;
+      return abs(s) <= 4 * tools::epsilon<Real>() * abs(w) ? Complex{0} : s;
    }
 
    // The root kept for the candidate, frozen if acceptable, or the candidate where the merge dropped it: the copies of
@@ -1101,7 +1101,7 @@ auto finish_roots(std::vector<Real> const& coefficients, std::vector<detail::com
    auto gather = [&]()
    {
       found.resize(from.size());
-      auto accept = [](track_iterator t) { return accepted_root{t->z, Real(0), t->residual, t}; };
+      auto accept = [](track_iterator t) { return accepted_root{t->z, Real{0}, t->residual, t}; };
       std::transform(from.cbegin(), from.cend(), found.begin(), accept);
       auto unaccepted = [&](accepted_root const& c) { return unacceptable(*c.from); };
       found.erase(std::remove_if(found.begin(), found.end(), unaccepted), found.end());
@@ -1173,7 +1173,7 @@ auto finish_roots(std::vector<Real> const& coefficients, std::vector<detail::com
          complex_type const w = m.kept->z;
          if(!(w.imag() == 0 || abs(w.imag()) <= m.kept->radius))
             continue;
-         auto const z = refine(complex_type(Real(2 * m.dropped->candidate.real() - w.real())));
+         auto const z = refine(complex_type{Real{2 * m.dropped->candidate.real() - w.real()}});
          track const repaired{m.dropped->candidate, z, scaled_residual(coefficients, z)};
          if(unacceptable(repaired))
             continue;
@@ -1227,7 +1227,7 @@ auto finish_roots(std::vector<Real> const& coefficients, std::vector<detail::com
             return from_circles();
          // The root that the merge kept for each candidate, NaN where it dropped the candidate.
          Real const nan = std::numeric_limits<Real>::quiet_NaN();
-         std::vector<complex_type> kept(degree, complex_type(nan, nan));
+         std::vector<complex_type> kept(degree, complex_type{nan, nan});
          for(auto const& c : found)
             kept[c.from - tracks.begin()] = c.z;
          auto start = [&](track const& t, complex_type const& k)

@@ -186,11 +186,11 @@ auto geode_numbers(shape_tree const& tree, OutputIt out)
 
    // Every proper part of a type has fewer faces, so process the types by face count.
    std::vector<std::size_t> by_faces(tree.size());
-   std::iota(by_faces.begin(), by_faces.end(), std::size_t(0));
+   std::iota(by_faces.begin(), by_faces.end(), std::size_t{0});
    auto fewer_faces = [&](std::size_t x, std::size_t y) { return tree.faces[x] < tree.faces[y]; };
    std::stable_sort(by_faces.begin(), by_faces.end(), fewer_faces);
 
-   std::vector<Real> G(tree.size(), Real(0));
+   std::vector<Real> G(tree.size(), Real{0});
    G[0] = 1;
    std::vector<std::pair<unsigned, unsigned> > c;   // (shape, multiplicity)
    std::vector<unsigned> taken, a_parts, rest_parts;
@@ -272,8 +272,8 @@ auto evaluate_table(term_table<Real> const& table, RandomIt t, std::size_t max_s
 {
    using Complex = typename std::iterator_traits<RandomIt>::value_type;
    shape_tree const& tree = table.tree;
-   monomial[0] = Complex(1);
-   Complex sum = Complex(table.coefficient[0]);
+   monomial[0] = Complex{1};
+   Complex sum = Complex{table.coefficient[0]};
    for(std::size_t i = 1; i < tree.size();)
    {
       unsigned k = tree.shape[i];
@@ -305,7 +305,7 @@ namespace hyper_catalan {
 BOOST_MATH_EXPORT struct vertex_layers
 {
    static auto keeps(std::uintmax_t vertices, std::uintmax_t, unsigned order) { return vertices <= order; }
-   static auto max_shape(unsigned order, std::size_t degree) { return (std::min)(std::size_t(order) + 1, degree); }
+   static auto max_shape(unsigned order, std::size_t degree) { return (std::min)(std::size_t{order} + 1, degree); }
 };
 
 // Evaluations: how the kept terms are summed. An evaluation supplies
@@ -358,7 +358,7 @@ BOOST_MATH_EXPORT struct geode_factorization
       if(!Truncation::keeps(1, 1, order))
       {
          // Not even a triangle is kept: S = 1.
-         table.coefficient.assign(table.tree.size(), Real(0));
+         table.coefficient.assign(table.tree.size(), Real{0});
          return table;
       }
       hyper_catalan_roots_detail::geode_numbers<Real>(table.tree, std::back_inserter(table.coefficient));
@@ -370,10 +370,10 @@ BOOST_MATH_EXPORT struct geode_factorization
                         ScratchIt scratch)
    {
       using Complex = typename std::iterator_traits<RandomIt>::value_type;
-      std::size_t top = (std::min)(max_shape, std::size_t(table.max_shape));
+      std::size_t top = (std::min)(max_shape, std::size_t{table.max_shape});
       // top >= 1, as a truncation's max_shape is at least 1.
-      auto const S1 = std::accumulate(t + 2, t + top + 1, Complex(0));
-      return Complex(Complex(1) + S1 * hyper_catalan_roots_detail::evaluate_table(table, t, max_shape, scratch));
+      auto const S1 = std::accumulate(t + 2, t + top + 1, Complex{0});
+      return Complex{Complex{1} + S1 * hyper_catalan_roots_detail::evaluate_table(table, t, max_shape, scratch)};
    }
 };
 
@@ -443,7 +443,7 @@ public:
    auto correction(RandomIt first, RandomIt last, complex_type const& x0, Steps const& steps = Steps()) const
    {
       auto const terms = series(first, last, x0, steps);
-      return complex_type(terms.s * terms.S);
+      return complex_type{terms.s * terms.S};
    }
 
    // One step from x0. Inside the unit disc it works on p in x, outside it on q(w) = w^n p(1/w) in w = 1/x. The
@@ -460,10 +460,10 @@ public:
       if(abs(x0) > 1)
       {
          auto const r = step_from(std::make_reverse_iterator(last), std::make_reverse_iterator(first),
-                                  complex_type(Real(1) / x0), steps, lengthen);
-         if(r.outcome != step_outcome::moved || r.x == complex_type(0))
+                                  complex_type{Real{1} / x0}, steps, lengthen);
+         if(r.outcome != step_outcome::moved || r.x == complex_type{0})
             return step_result<complex_type>{x0, r.outcome == step_outcome::moved ? step_outcome::stalled : r.outcome};
-         return step_result<complex_type>{complex_type(Real(1) / r.x), step_outcome::moved};
+         return step_result<complex_type>{complex_type{Real{1} / r.x}, step_outcome::moved};
       }
       return step_from(first, last, x0, steps, lengthen);
    }
@@ -478,7 +478,7 @@ public:
       auto const terms = series(first, last, w0, steps);
       complex_type const& s = terms.s;
       if(!is_finite(s))
-         return {w0, b_[0] == complex_type(0) ? step_outcome::root : step_outcome::failed};
+         return {w0, b_[0] == complex_type{0} ? step_outcome::root : step_outcome::failed};
       Real f0 = abs(b_[0]), f1 = 0;
       // Whether |p| at w is below f0, with |p(w)| left in f1.
       auto reduces = [&](complex_type const& w)
@@ -494,7 +494,7 @@ public:
       {
          // A NaN step, for none, does not reduce |p|.
          auto const h = steps.fallback_step(w0, s);
-         if(h == complex_type(0))
+         if(h == complex_type{0})
             return {w0, step_outcome::stalled};
          w1 = w0 + h;
          accepted = reduces(w1);
@@ -503,11 +503,11 @@ public:
       {
          auto h = quadratic_step(last - first - 1, w0, s);
          auto size = abs(h);
-         Real lambda(1);
+         Real lambda{1};
          for(std::size_t k = 3; k < b_.size(); ++k)
-            if(b_[k] != complex_type(0))
-               lambda = (std::min)(lambda, Real(pow(f0 / abs(b_[k]), Real(1) / Real(k)) / size));
-         auto smallest = tools::epsilon<Real>() * (std::max)(Real(abs(w0)), tools::min_value<Real>());
+            if(b_[k] != complex_type{0})
+               lambda = (std::min)(lambda, Real{pow(f0 / abs(b_[k]), Real{1} / Real(k)) / size});
+         auto smallest = tools::epsilon<Real>() * (std::max)(Real{abs(w0)}, tools::min_value<Real>());
          for(; !accepted && lambda * size > smallest; lambda /= 2)
          {
             w1 = w0 + lambda * h;
@@ -536,9 +536,9 @@ public:
       if(last - first < 3)
          return w1;
       complex_type const square = b_[1] * b_[1];
-      complex_type const denominator = square - Real(2) * b_[0] * b_[2];
+      complex_type const denominator = square - Real{2} * b_[0] * b_[2];
       Real const n(last - first - 1);
-      Real const m = denominator == complex_type(0) ? n : Real(abs(square / denominator));
+      Real const m = denominator == complex_type{0} ? n : Real{abs(square / denominator)};
       if(!(m > 2))
          return w1;
       complex_type const d = w1 - w0;
@@ -605,14 +605,14 @@ private:
    template <class RandomIt, class Steps>
    correction_terms series(RandomIt first, RandomIt last, complex_type const& w0, Steps const& steps) const
    {
-      complex_type const none(std::numeric_limits<Real>::quiet_NaN(), std::numeric_limits<Real>::quiet_NaN());
+      complex_type const none{std::numeric_limits<Real>::quiet_NaN(), std::numeric_limits<Real>::quiet_NaN()};
       std::size_t n = last - first - 1;
-      std::size_t K = (std::min)(std::size_t(table_.max_shape), n);
+      std::size_t K = (std::min)(std::size_t{table_.max_shape}, n);
       // b_0 ... b_K, and b2 where there is one, for quadratic_step and extend.
-      b_.resize((std::min)((std::max)(K, std::size_t(2)), n) + 1);
+      b_.resize((std::min)((std::max)(K, std::size_t{2}), n) + 1);
       scratch_.resize(n + 1);
       steps.taylor_coefficients(first, last, w0, b_.begin(), b_.end(), scratch_.begin());
-      if(b_[0] == complex_type(0) || b_[1] == complex_type(0) || !is_finite(b_[0]) || !is_finite(b_[1]))
+      if(b_[0] == complex_type{0} || b_[1] == complex_type{0} || !is_finite(b_[0]) || !is_finite(b_[1]))
          return {none, none};
       complex_type const s = -b_[0] / b_[1];
       t_.resize(K + 1);
@@ -639,15 +639,15 @@ private:
       using std::sqrt;
       if(n < 2)
          return s;
-      if(b_[2] == complex_type(0))
+      if(b_[2] == complex_type{0})
          return s;
-      complex_type root(sqrt(b_[1] * b_[1] - Real(4) * b_[0] * b_[2]));
-      complex_type plus(b_[1] + root), minus(b_[1] - root);
+      complex_type root{sqrt(b_[1] * b_[1] - Real{4} * b_[0] * b_[2])};
+      complex_type plus{b_[1] + root}, minus{b_[1] - root};
       auto d = abs(plus) >= abs(minus) ? plus : minus;
-      if(d == complex_type(0))
+      if(d == complex_type{0})
          return s;
-      complex_type h(Real(-2) * b_[0] / d);
-      return w0.imag() == 0 ? complex_type(h.real()) : h;
+      complex_type h{Real{-2} * b_[0] / d};
+      return w0.imag() == 0 ? complex_type{h.real()} : h;
    }
 
    hyper_catalan_roots_detail::term_table<Real> table_;
@@ -674,7 +674,7 @@ auto small_roots(RandomIt first, RandomIt last, OutputIt out)
    if(discriminant >= 0)
    {
       Real root = sqrt(discriminant);
-      Real q = -(b + (b < 0 ? Real(-root) : root)) / 2;
+      Real q = -(b + (b < 0 ? Real{-root} : root)) / 2;
       if(q == 0)
       {
          *out++ = complex_type(0);
@@ -758,19 +758,19 @@ auto signed_scaled_value(RandomIt first, RandomIt last, Real const& y)
 {
    using std::abs;
    bool reversed = abs(y) > 1;
-   Real x = reversed ? Real(1 / y) : y;
+   Real x = reversed ? Real{1 / y} : y;
    Real ax = abs(x);
    auto step = [&x, &ax](std::pair<Real, Real> const& sum, Real const& c) {
       return std::pair<Real, Real>(sum.first * x + c, sum.second * ax + abs(c));
    };
-   std::pair<Real, Real> const zero(Real(0), Real(0));
+   std::pair<Real, Real> const zero{Real{0}, Real{0}};
    auto sum = reversed ? std::accumulate(first, last, zero, step)
                        : std::accumulate(std::make_reverse_iterator(last), std::make_reverse_iterator(first),
                                          zero, step);
    // The reversed polynomial at 1/y is y^-n p(y).
    if(reversed && y < 0 && (last - first) % 2 == 0)
       sum.first = -sum.first;
-   return Real(sum.first / (std::max)(sum.second, tools::min_value<Real>()));
+   return Real{sum.first / (std::max)(sum.second, tools::min_value<Real>())};
 }
 
 // Whether the polynomial with the real ascending coefficients in [first, last) changes sign around x, as it must at a
@@ -783,11 +783,11 @@ auto changes_sign_around(RandomIt first, RandomIt last, Real const& x)
 {
    using std::abs;
    Real const acceptable = 16 * Real(last - first - 1) * tools::epsilon<Real>();
-   Real d = 4 * tools::epsilon<Real>() * (std::max)(Real(abs(x)), tools::min_value<Real>());
+   Real d = 4 * tools::epsilon<Real>() * (std::max)(Real{abs(x)}, tools::min_value<Real>());
    for(unsigned k = 0; k < 64; ++k, d *= 4)
    {
-      auto const below = signed_scaled_value(first, last, Real(x - d));
-      auto const above = signed_scaled_value(first, last, Real(x + d));
+      auto const below = signed_scaled_value(first, last, Real{x - d});
+      auto const above = signed_scaled_value(first, last, Real{x + d});
       if(abs(below) > acceptable && abs(above) > acceptable)
          return (below < 0) != (above < 0);
    }
@@ -801,14 +801,14 @@ auto edge_radius(Point const& from, Point const& to)
 {
    using std::exp2;
    Real const r = exp2(polynomial_roots_detail::slope(from, to));
-   return (r > 0 && (BOOST_MATH_NAMESPACE::isfinite)(r)) ? r : Real(1);
+   return (r > 0 && (BOOST_MATH_NAMESPACE::isfinite)(r)) ? r : Real{1};
 }
 
 // The argument of -a_i / a_j, for real coefficients: 0 or pi.
 template <class Real>
 auto binomial_phase(Real const& ai, Real const& aj)
 {
-   return (ai < 0) != (aj < 0) ? Real(0) : BOOST_MATH_NAMESPACE::constants::pi<Real>();
+   return (ai < 0) != (aj < 0) ? Real{0} : BOOST_MATH_NAMESPACE::constants::pi<Real>();
 }
 
 template <class Real>
@@ -816,7 +816,7 @@ auto polar_point(Real const& r, Real const& angle)
 {
    using std::cos;
    using std::sin;
-   return detail::complex_from_real_t<Real>(Real(r * cos(angle)), Real(r * sin(angle)));
+   return detail::complex_from_real_t<Real>(Real{r * cos(angle)}, Real{r * sin(angle)});
 }
 
 } // namespace hyper_catalan_roots_detail
@@ -863,7 +863,7 @@ BOOST_MATH_EXPORT struct deflation
       namespace prd = polynomial_roots_detail;
       namespace hcd = hyper_catalan_roots_detail;
       const Real eps = tools::epsilon<Real>();
-      const Real golden = (3 - sqrt(Real(5))) / 2;
+      const Real golden = (3 - sqrt(Real{5})) / 2;
       // The working polynomial, deflated root by root.
       std::vector<Real> w(first, last), quotient;
       while(w.size() > 3)
@@ -878,7 +878,7 @@ BOOST_MATH_EXPORT struct deflation
          }
          auto const hull = prd::lower_newton_hull(w);
          std::size_t j = hull.size() > 1 ? hull[1].index : n;
-         Real r = hull.size() > 1 ? hcd::edge_radius<Real>(hull[0], hull[1]) : Real(1);
+         Real r = hull.size() > 1 ? hcd::edge_radius<Real>(hull[0], hull[1]) : Real{1};
          Real angle = hcd::binomial_phase(w[0], w[j]) / Real(j);
          complex_type best;
          Real best_residual = std::numeric_limits<Real>::infinity();
@@ -887,14 +887,14 @@ BOOST_MATH_EXPORT struct deflation
          for(unsigned attempt = 0; attempt < max_attempts; ++attempt)
          {
             complex_type seed = attempt == 0 && j == 1
-               ? complex_type(0)
-               : hcd::polar_point(r, Real(angle + Real(attempt) * 2 * BOOST_MATH_NAMESPACE::constants::pi<Real>()
-                                                  * golden / Real(j)));
+               ? complex_type{0}
+               : hcd::polar_point(r, Real{angle + Real(attempt) * 2 * BOOST_MATH_NAMESPACE::constants::pi<Real>()
+                                                  * golden / Real(j)});
             auto const z = stepper.refine(w.cbegin(), w.cend(), seed);
             if(!hcd::is_finite(z))
                continue;
             auto const residual = prd::scaled_residual(w, z);
-            if(z.imag() == 0 && !hcd::changes_sign_around(w.cbegin(), w.cend(), Real(z.real())))
+            if(z.imag() == 0 && !hcd::changes_sign_around(w.cbegin(), w.cend(), Real{z.real()}))
             {
                // A real point around which w does not change sign: try another seed, and keep it only if nothing else
                // works.
@@ -924,10 +924,10 @@ BOOST_MATH_EXPORT struct deflation
          // A root is taken as real when its imaginary part is within its inclusion radius and dropping it does no harm.
          auto const radius = prd::inclusion_radius(w, z);
          bool real = z.imag() == 0 ||
-            (abs(z.imag()) <= radius && hcd::changes_sign_around(w.cbegin(), w.cend(), Real(z.real())) &&
-             prd::scaled_residual(w, complex_type(z.real())) <= (std::max)(best_residual, Real(16 * Real(n) * eps)));
+            (abs(z.imag()) <= radius && hcd::changes_sign_around(w.cbegin(), w.cend(), Real{z.real()}) &&
+             prd::scaled_residual(w, complex_type{z.real()}) <= (std::max)(best_residual, Real{16 * Real(n) * eps}));
          // Forward deflation for roots no larger than the geometric mean of the moduli, backward for larger ones.
-         Real mean = pow(abs(w[0] / w[n]), Real(1) / Real(n));
+         Real mean = pow(abs(w[0] / w[n]), Real{1} / Real(n));
          bool forward = abs(z) <= mean;
          if(real)
          {
@@ -947,8 +947,8 @@ BOOST_MATH_EXPORT struct deflation
             *out++ = z;
             *out++ = complex_type(z.real(), Real(-z.imag()));
             quotient.resize(n - 1);
-            hcd::deflate_quadratic(w.begin(), w.end(), Real(-2 * z.real()),
-                                   Real(z.real() * z.real() + z.imag() * z.imag()), forward, quotient.begin());
+            hcd::deflate_quadratic(w.begin(), w.end(), Real{-2 * z.real()},
+                                   Real{z.real() * z.real() + z.imag() * z.imag()}, forward, quotient.begin());
             w.swap(quotient);
          }
       }
@@ -959,16 +959,16 @@ BOOST_MATH_EXPORT struct deflation
          complex_type two[2];
          hcd::small_roots(w.begin(), w.end(), two);
          auto spurious = [&](complex_type const& z) {
-            return z.imag() == 0 && !hcd::changes_sign_around(first, last, Real(z.real()));
+            return z.imag() == 0 && !hcd::changes_sign_around(first, last, Real{z.real()});
          };
          if(spurious(two[0]) && spurious(two[1]))
          {
-            complex_type seed((two[0].real() + two[1].real()) / 2, abs(two[0].real() - two[1].real()));
+            complex_type seed{(two[0].real() + two[1].real()) / 2, abs(two[0].real() - two[1].real())};
             auto const z = stepper.refine(first, last, seed);
             if(hcd::is_finite(z) && z.imag() != 0)
             {
                two[0] = z;
-               two[1] = complex_type(z.real(), Real(-z.imag()));
+               two[1] = complex_type{z.real(), Real{-z.imag()}};
             }
          }
          return std::copy(two, two + 2, out);
@@ -1094,7 +1094,7 @@ auto solve(InputIt first, InputIt last, OutputIt out, unsigned order, Polish con
    std::vector<Real> const& coefficients = trimmed.coefficients;
    std::size_t const degree = coefficients.size() - 1;
    if(degree == 0)
-      return solve_result<OutputIt>{std::fill_n(out, zero_roots, complex_type(0)), 0, false};
+      return solve_result<OutputIt>{std::fill_n(out, zero_roots, complex_type{0}), 0, false};
    series_stepper<Real, Truncation, Evaluation> stepper(order, degree);
    std::vector<complex_type> candidates;
    candidates.reserve(degree);
