@@ -269,6 +269,15 @@ T geode_imp(ForwardIt first, ForwardIt last, Policy const& pol)
    auto counts = std::for_each(first, checked.second, hyper_catalan_counts());
    if(counts.faces == 0)
       return T(1);
+   // geode_at's table P has slots * prod (m_k + 1) entries, one per slot on the box {b : b <= m}, which must fit in
+   // size_t; a product that doesn't is marked 0.
+   auto times_radix = [](std::size_t product, std::size_t m)
+   {
+      return product == 0 || product > (std::numeric_limits<std::size_t>::max)() / (m + 1) ? 0 : product * (m + 1);
+   };
+   std::size_t const slots = std::distance(first, checked.second);
+   if(std::accumulate(first, checked.second, slots, times_radix) == 0)
+      return policies::raise_overflow_error<T>(function, "Type is too large.", pol);
    // G_m <= C_(m + e_2), by the lesser-sum identity C_n = sum_j G_(n - e_j); it overflows only if that does.
    std::vector<unsigned> bound(first, checked.second);
    ++bound[0];

@@ -273,6 +273,9 @@ void test_errors()
    unsigned const half = (std::numeric_limits<unsigned>::max)() / 2 + 1;
    CHECK_THROW(hyper_catalan<double>({half}), std::overflow_error);
    CHECK_THROW(geode<double>({0, half}), std::overflow_error);
+   // E - 1 and G_m are small, but geode's box of 2^64 points doesn't fit in size_t:
+   type const wide(64, 1);
+   CHECK_THROW(geode<double>(wide.begin(), wide.end()), std::overflow_error);
    std::vector<int> negative{1, -1};
    CHECK_THROW(hyper_catalan<double>(negative.begin(), negative.end()), std::domain_error);
    CHECK_THROW(geode<double>(negative.begin() + 1, negative.end()), std::domain_error);
