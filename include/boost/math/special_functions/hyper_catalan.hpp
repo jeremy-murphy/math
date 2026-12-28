@@ -137,7 +137,7 @@ template <class T, class ForwardIt, class Policy>
 T powered_hyper_catalan(unsigned r, ForwardIt first, ForwardIt last, Policy const& pol)
 {
    BOOST_MATH_STD_USING
-   constexpr auto function = "boost::math::hyper_catalan<%1%>(m)";
+   constexpr decltype(auto) function = "boost::math::hyper_catalan<%1%>(m)";
    auto counts = std::for_each(first, last, hyper_catalan_counts());
    if(counts.faces == 0)
       return T(1);
@@ -171,8 +171,8 @@ T powered_hyper_catalan(unsigned r, ForwardIt first, ForwardIt last, Policy cons
 //    G_b = [b = 0] + sum_{n : b_n >= 1} sum_{a <= b - e_n} P_n(a) G_(b - e_n - a),   P_n(a) = sum_{j < n} [t^a] S^j,
 //
 // has no cancellation.
-template <class T, class RandomIt, class Policy>
-T geode_at(RandomIt first, RandomIt last, Policy const& pol)
+template <class T, class ForwardIt, class Policy>
+T geode_at(ForwardIt first, ForwardIt last, Policy const& pol)
 {
    auto slots = static_cast<std::size_t>(std::distance(first, last));
    // stride[i] is the product of m_j + 1 for j < i: write the factors after stride[0] = 1, then take their running
@@ -265,7 +265,7 @@ T geode_imp(ForwardIt first, ForwardIt last, Policy const& pol)
 {
    BOOST_MATH_STD_USING
    static_assert(!std::is_integral<T>::value, "Type T must not be an integral type");
-   constexpr auto function = "boost::math::geode<%1%>(m)";
+   constexpr decltype(auto) function = "boost::math::geode<%1%>(m)";
    auto checked = check_hyper_catalan_type<T>(first, last, function, pol);
    if (!checked.first)
       return std::numeric_limits<T>::quiet_NaN();
