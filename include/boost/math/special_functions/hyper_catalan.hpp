@@ -210,9 +210,9 @@ T geode_at(ForwardIt first, ForwardIt last, Policy const& pol)
    for(std::size_t index = 1; index < size; ++index)
    {
       digits(index, b.begin());
-      // Neumaier's summation: the exact rounding error of each addition is accumulated apart and added at the end.
-      // With it, the values beyond 2^digits in the tests are within 1 ulp, where plain summation was out by up to 29.
-      T value = 0, error = 0;
+      // Neumaier's summation: with it, the values beyond 2^digits in the tests are within 1 ulp, where plain summation
+      // was out by up to 29.
+      compensated_sum<T> total;
       for(std::size_t i = 0; i < slots; ++i)
       {
          if(b[i] == 0)
@@ -225,10 +225,7 @@ T geode_at(ForwardIt first, ForwardIt last, Policy const& pol)
          std::size_t a_index = 0;
          while(true)
          {
-            T term = P[i * size + a_index] * G[c_index - a_index];
-            T sum = value + term;
-            error += two_sum_error(value, term, sum);
-            value = sum;
+            total.add(P[i * size + a_index] * G[c_index - a_index]);
             std::size_t s = 0;
             for(; s < slots; ++s)
             {
@@ -245,7 +242,7 @@ T geode_at(ForwardIt first, ForwardIt last, Policy const& pol)
                break;
          }
       }
-      G[index] = value + error;
+      G[index] = total.value();
    }
    return G.back();
 }
