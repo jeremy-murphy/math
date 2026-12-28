@@ -187,7 +187,7 @@ T geode_at(ForwardIt first, ForwardIt last, Policy const& pol)
    auto digits = [&](std::size_t index, std::vector<unsigned>::iterator out)
    {
        auto digit = [index](auto a, auto b){return index / b % (a + 1); };
-       std::transform(first, last, begin(stride), out, digit);
+       std::transform(first, last, cbegin(stride), out, digit);
    };
 
    // P[i * size + a] = sum_{j < i + 2} [t^a] S^j, for the shape in slot i: the (i + 3)-gon, with variable t_(i+2).
