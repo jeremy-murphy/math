@@ -183,7 +183,7 @@ T geode_at(ForwardIt first, ForwardIt last, Policy const& pol)
    std::partial_sum(stride.begin(), stride.end(), stride.begin(), std::multiplies<std::size_t>());
    auto size = stride[slots];
 
-   // P[i * size + b] = sum_{j < i + 2} [t^b] S^j, for the shape in slot i: the (i + 3)-gon, with variable t_(i+2). G_b
+   // P[b * slots + i] = sum_{j < i + 2} [t^b] S^j, for the shape in slot i: the (i + 3)-gon, with variable t_(i+2). G_b
    // needs P and G only at points below b, so one pass in index order fills both.
    std::vector<T> P(slots * size), G(size);
    std::vector<unsigned> b(slots), offset(slots);
@@ -193,12 +193,13 @@ T geode_at(ForwardIt first, ForwardIt last, Policy const& pol)
       std::transform(first, last, stride.cbegin(), b.begin(), digit);
       auto counts = std::for_each(b.cbegin(), b.cend(), hyper_catalan_counts());
       auto multinomial = hyper_catalan_multinomial<T>(b.cbegin(), b.cend(), pol);
-      T sum = powered_hyper_catalan<T>(0, counts, multinomial, pol);
-      for(std::size_t i = 0; i < slots; ++i)
+      // The partial sums of [t^b] S^r over r = 0, 1, ..., slots, but the first:
+      auto running_sum = [&, r = 0u, sum = powered_hyper_catalan<T>(0, counts, multinomial, pol)]() mutable
       {
-         sum += powered_hyper_catalan<T>(static_cast<unsigned>(i + 1), counts, multinomial, pol);
-         P[i * size + index] = sum;
-      }
+         sum += powered_hyper_catalan<T>(++r, counts, multinomial, pol);
+         return sum;
+      };
+      std::generate_n(P.begin() + index * slots, slots, running_sum);
       // Neumaier's summation, started from the [b = 0] term: with it, the values beyond 2^digits in the tests are
       // within 1 ulp, where plain summation was out by up to 29.
       compensated_sum<T> total(index == 0 ? T(1) : T(0));
@@ -214,7 +215,7 @@ T geode_at(ForwardIt first, ForwardIt last, Policy const& pol)
          std::size_t a_index = 0;
          while(true)
          {
-            total.add(P[i * size + a_index] * G[c_index - a_index]);
+            total.add(P[a_index * slots + i] * G[c_index - a_index]);
             std::size_t s = 0;
             for(; s < slots; ++s)
             {
