@@ -183,36 +183,23 @@ T geode_at(ForwardIt first, ForwardIt last, Policy const& pol)
    std::partial_sum(stride.begin(), stride.end(), stride.begin(), std::multiplies<std::size_t>());
    auto size = stride[slots];
 
-   // Writes the digits of a linear index to out.
-   auto digits = [&](std::size_t index, std::vector<unsigned>::iterator out)
-   {
-       auto digit = [index](auto a, auto b){return index / b % (a + 1); };
-       std::transform(first, last, cbegin(stride), out, digit);
-   };
-
-   // P[i * size + a] = sum_{j < i + 2} [t^a] S^j, for the shape in slot i: the (i + 3)-gon, with variable t_(i+2).
-   std::vector<T> P(slots * size);
-   std::vector<unsigned> a(slots);
+   // P[i * size + b] = sum_{j < i + 2} [t^b] S^j, for the shape in slot i: the (i + 3)-gon, with variable t_(i+2). G_b
+   // needs P and G only at points below b, so one pass in index order fills both.
+   std::vector<T> P(slots * size), G(size);
+   std::vector<unsigned> b(slots), c, offset(slots);
    for(std::size_t index = 0; index < size; ++index)
    {
-      digits(index, a.begin());
-      T sum = powered_hyper_catalan<T>(0, a.begin(), a.end(), pol);
+      auto digit = [index](auto m, std::size_t s) { return index / s % (m + 1); };
+      std::transform(first, last, cbegin(stride), b.begin(), digit);
+      T sum = powered_hyper_catalan<T>(0, b.begin(), b.end(), pol);
       for(std::size_t i = 0; i < slots; ++i)
       {
-         sum += powered_hyper_catalan<T>(static_cast<unsigned>(i + 1), a.begin(), a.end(), pol);
+         sum += powered_hyper_catalan<T>(static_cast<unsigned>(i + 1), b.begin(), b.end(), pol);
          P[i * size + index] = sum;
       }
-   }
-
-   std::vector<T> G(size, T(0));
-   G[0] = 1;
-   std::vector<unsigned> b(slots), c, offset(slots);
-   for(std::size_t index = 1; index < size; ++index)
-   {
-      digits(index, b.begin());
-      // Neumaier's summation: with it, the values beyond 2^digits in the tests are within 1 ulp, where plain summation
-      // was out by up to 29.
-      compensated_sum<T> total;
+      // Neumaier's summation, started from the [b = 0] term: with it, the values beyond 2^digits in the tests are
+      // within 1 ulp, where plain summation was out by up to 29.
+      compensated_sum<T> total(index == 0 ? T(1) : T(0));
       for(std::size_t i = 0; i < slots; ++i)
       {
          if(b[i] == 0)
