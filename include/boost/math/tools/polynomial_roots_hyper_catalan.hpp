@@ -28,6 +28,7 @@
 #include <cmath>
 #include <cstddef>
 #include <cstdint>
+#include <functional>
 #include <iterator>
 #include <limits>
 #include <map>
@@ -116,18 +117,19 @@ auto make_shape_tree(unsigned max_shape, Keep keep)
 template <class Real, class OutputIt>
 auto hyper_catalan_numbers(annotated_shape_tree const& tree, OutputIt out)
 {
+   // The integers 0, 1, 2, ..., with E and V at 1 and 2, so that E + edges[i] and V + vertices[i] are at node i's E
+   // and V. Each count is at most the largest edges.
+   std::vector<Real> integers(*std::max_element(tree.edges.cbegin(), tree.edges.cend()) + 2);
+   std::iota(integers.begin(), integers.end(), Real{0});
+   auto const E = integers.cbegin() + 1, V = integers.cbegin() + 2;
    std::vector<Real> C(tree.size());
    C[0] = 1;
    for(std::size_t i = 1; i < tree.size(); ++i)
    {
       std::size_t p = tree.parent[i];
-      Real E = Real(tree.edges[p] + 1), V = Real(tree.vertices[p] + 2);
-      Real value = C[p];
-      unsigned k = tree.shape[i];
-      for(unsigned j = 0; j < k; ++j)
-         value *= E + Real(j);
-      for(unsigned j = 0; j + 1 < k; ++j)
-         value /= V + Real(j);
+      // The factors E_p ... E_i - 1 and V_p ... V_i - 1.
+      Real value = std::accumulate(E + tree.edges[p], E + tree.edges[i], C[p], std::multiplies<Real>());
+      value = std::accumulate(V + tree.vertices[p], V + tree.vertices[i], value, std::divides<Real>());
       C[i] = value / Real(tree.run[i]);
    }
    return std::copy(C.cbegin(), C.cend(), out);
@@ -178,33 +180,32 @@ auto geode_numbers(annotated_shape_tree const& tree, OutputIt out)
 
    std::vector<Real> G(tree.size(), Real{0});
    G[0] = 1;
-   std::vector<std::pair<unsigned, unsigned> > c;   // (shape, multiplicity)
+   std::vector<std::pair<unsigned, unsigned> > groups, c; // (shape, multiplicity)
    std::vector<unsigned> taken, a_parts, rest_parts;
+   // Whether a wheel of the odometer below has taken all of its group.
+   auto full = [](unsigned count, std::pair<unsigned, unsigned> const& group) { return count == group.second; };
    for(std::size_t b : by_faces)
    {
       if(b == 0)
          continue;
-      auto b_parts = shapes.cbegin() + offset[b];
-      auto b_size = offset[b + 1] - offset[b];
-      Real value = 0;
-      for(std::size_t first = 0; first < b_size;)
+      // b grouped by shape: its parts are in nondecreasing order.
+      auto const b_last = shapes.cbegin() + offset[b + 1];
+      groups.clear();
+      for(auto run = shapes.cbegin() + offset[b]; run != b_last;)
       {
-         unsigned n = b_parts[first];
-         std::size_t last = first;
-         while(last < b_size && b_parts[last] == n)
-            ++last;
-         // c = b - e_n, grouped by shape.
-         c.clear();
-         for(std::size_t i = 0; i < b_size;)
-         {
-            std::size_t j = i;
-            while(j < b_size && b_parts[j] == b_parts[i])
-               ++j;
-            auto count = j - i - (b_parts[i] == n ? 1u : 0u);
-            if(count != 0)
-               c.push_back({b_parts[i], count});
-            i = j;
-         }
+         auto const next = std::upper_bound(run, b_last, *run);
+         groups.push_back({*run, next - run});
+         run = next;
+      }
+      Real value = 0;
+      for(auto group = groups.cbegin(); group != groups.cend(); ++group)
+      {
+         unsigned n = group->first;
+         // c = b - e_n.
+         c = groups;
+         auto const c_n = c.begin() + (group - groups.cbegin());
+         if(--c_n->second == 0)
+            c.erase(c_n);
          // Every a <= c, by an odometer on the multiplicities.
          taken.assign(c.size(), 0u);
          while(true)
@@ -221,20 +222,13 @@ auto geode_numbers(annotated_shape_tree const& tree, OutputIt out)
             BOOST_MATH_ASSERT_MSG(a != index.end() && rest != index.end(),
                                   "The truncation must keep a set of types closed under removing faces.");
             value += P(n, a->second) * G[rest->second];
-            std::size_t s = 0;
-            for(; s < c.size(); ++s)
-            {
-               if(taken[s] < c[s].second)
-               {
-                  ++taken[s];
-                  break;
-               }
-               taken[s] = 0;
-            }
-            if(s == c.size())
+            // The next a: the first wheel that is not full turns, and the full ones before it go back to zero.
+            auto const wheel = std::mismatch(taken.begin(), taken.end(), c.cbegin(), full).first;
+            std::fill(taken.begin(), wheel, 0u);
+            if(wheel == taken.end())
                break;
+            ++*wheel;
          }
-         first = last;
       }
       G[b] = value;
    }
@@ -488,10 +482,15 @@ public:
       {
          auto h = quadratic_step(last - first - 1, w0, s);
          auto size = abs(h);
-         Real lambda{1};
-         for(std::size_t k = 3; k < b_.size(); ++k)
-            if(b_[k] != complex_type{0})
-               lambda = (std::min)(lambda, Real{pow(f0 / abs(b_[k]), Real{1} / Real(k)) / size});
+         // The fraction of h, at most 1, within which no Taylor term b_k h^k with k >= 3 exceeds f0.
+         auto within = [&, k = std::size_t{3}](Real const& lambda, complex_type const& b) mutable
+         {
+            Real const limit = b == complex_type{0} ? lambda : Real{pow(f0 / abs(b), Real{1} / Real(k)) / size};
+            ++k;
+            return (std::min)(lambda, limit);
+         };
+         auto const higher = b_.size() > 3 ? b_.cbegin() + 3 : b_.cend();
+         auto lambda = std::accumulate(higher, b_.cend(), Real{1}, within);
          auto smallest = tools::epsilon<Real>() * (std::max)(Real{abs(w0)}, tools::min_value<Real>());
          for(; !accepted && lambda * size > smallest; lambda /= 2)
          {
@@ -601,12 +600,14 @@ private:
          return {none, none};
       complex_type const s = -b_[0] / b_[1];
       t_.resize(K + 1);
-      complex_type power = s;
-      for(std::size_t k = 2; k <= K; ++k)
+      // t_k = -s^(k-1) b_k / b_1, for k = 2 ... K.
+      auto term = [this, &s, b = b_.cbegin() + 2, power = s]() mutable
       {
-         t_[k] = -power * b_[k] / b_[1];
+         complex_type t{-power * *b++ / b_[1]};
          power *= s;
-      }
+         return t;
+      };
+      std::generate_n(t_.begin() + 2, K - 1, term);
       complex_type const S = Evaluation::evaluate(table_, t_.begin(), K, monomial_.begin());
       if(!is_finite(s) || !is_finite(S))
          return {none, none};
@@ -687,9 +688,10 @@ auto deflate_linear(RandomIt first, RandomIt last, Real const& r, bool forward, 
    std::size_t n = last - first - 1;
    if(forward)
    {
-      q[n - 1] = w[n];
-      for(std::size_t k = n - 1; k > 0; --k)
-         q[k - 1] = w[k] + r * q[k];
+      // q_(k-1) = w_k + r q_k from the top: the running sums of Horner's scheme at r.
+      auto horner_step = [&r](Real const& sum, Real const& c) { return Real{c + r * sum}; };
+      std::partial_sum(std::make_reverse_iterator(last), std::make_reverse_iterator(first + 1),
+                       std::make_reverse_iterator(q + n), horner_step);
    }
    else
    {
@@ -994,11 +996,13 @@ BOOST_MATH_EXPORT struct newton_polygon_seeds
          std::size_t i = hull[e - 1].index, j = hull[e].index, m = j - i;
          Real r = hcd::edge_radius<Real>(hull[e - 1], hull[e]);
          Real phase = hcd::binomial_phase(a[i], a[j]);
-         for(std::size_t k = 0; k < m; ++k)
+         auto refined_seed = [&, k = std::size_t{0}]() mutable
          {
             Real angle = (phase + two_pi * Real(k)) / Real(m) + Real(rotation()) * two_pi / Real(m);
-            *out++ = stepper.refine(a.cbegin(), a.cend(), hcd::polar_point(r, angle));
-         }
+            ++k;
+            return stepper.refine(a.cbegin(), a.cend(), hcd::polar_point(r, angle));
+         };
+         out = std::generate_n(out, m, refined_seed);
       }
       return out;
    }
