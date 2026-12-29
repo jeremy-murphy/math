@@ -48,10 +48,6 @@ struct shape_tree
    std::vector<std::size_t> parent;
    std::vector<std::size_t> subtree_end; // one past the last node of the subtree rooted at each node
    std::vector<unsigned> shape;
-   std::vector<unsigned> run;            // the multiplicity of shape[i] in the type of node i: m_(shape[i])
-   std::vector<std::uintmax_t> vertices; // V - 2
-   std::vector<std::uintmax_t> edges;    // E - 1
-   std::vector<std::uintmax_t> faces;    // F
 
    std::size_t size() const { return parent.size(); }
 
@@ -67,68 +63,58 @@ struct shape_tree
    }
 };
 
+// A shape tree with the counts of each node's type, which only building a term table needs.
+struct annotated_shape_tree : shape_tree
+{
+   std::vector<unsigned> run;            // the multiplicity of shape[i] in the type of node i: m_(shape[i])
+   std::vector<std::uintmax_t> vertices; // V - 2
+   std::vector<std::uintmax_t> edges;    // E - 1
+   std::vector<std::uintmax_t> faces;    // F
+};
+
 // Grows the tree of the types that keep(vertices, faces) accepts, with shapes 2 ... max_shape. keep must be monotone,
 // rejecting every type with at least as many vertices and faces as one it rejects, so the set is closed under removing
 // faces, and it must accept finitely many types.
 template <class Keep>
-class shape_tree_builder
-{
-public:
-   shape_tree_builder(shape_tree& tree, unsigned max_shape, Keep keep)
-      : tree_(tree), max_shape_(max_shape), keep_(keep) {}
-
-   void build()
-   {
-      push(0, 0, 0, 0, 0, 0);
-      grow(0, 2);
-      tree_.subtree_end[0] = tree_.size();
-   }
-
-private:
-   void push(std::size_t parent, unsigned shape, unsigned run, std::uintmax_t vertices, std::uintmax_t edges,
-             std::uintmax_t faces)
-   {
-      tree_.parent.push_back(parent);
-      tree_.subtree_end.push_back(0);
-      tree_.shape.push_back(shape);
-      tree_.run.push_back(run);
-      tree_.vertices.push_back(vertices);
-      tree_.edges.push_back(edges);
-      tree_.faces.push_back(faces);
-   }
-
-   void grow(std::size_t node, unsigned first)
-   {
-      for(unsigned k = first; k <= max_shape_; ++k)
-      {
-         std::uintmax_t vertices = tree_.vertices[node] + (k - 1);
-         std::uintmax_t faces = tree_.faces[node] + 1;
-         if(!keep_(vertices, faces))
-            continue;
-         std::size_t child = tree_.size();
-         push(node, k, tree_.shape[node] == k ? tree_.run[node] + 1 : 1, vertices, tree_.edges[node] + k, faces);
-         grow(child, k);
-         tree_.subtree_end[child] = tree_.size();
-      }
-   }
-
-   shape_tree& tree_;
-   unsigned max_shape_;
-   Keep keep_;
-};
-
-template <class Keep>
 auto make_shape_tree(unsigned max_shape, Keep keep)
 {
-   shape_tree tree;
-   shape_tree_builder<Keep>(tree, max_shape, keep).build();
+   annotated_shape_tree tree;
+   auto push = [&tree](std::size_t parent, unsigned shape, unsigned run, std::uintmax_t vertices, std::uintmax_t edges,
+                       std::uintmax_t faces)
+   {
+      tree.parent.push_back(parent);
+      tree.subtree_end.push_back(0);
+      tree.shape.push_back(shape);
+      tree.run.push_back(run);
+      tree.vertices.push_back(vertices);
+      tree.edges.push_back(edges);
+      tree.faces.push_back(faces);
+   };
+   // Adds the subtree below node, with shapes from first up; it is passed itself, to recurse.
+   auto grow = [&](auto const& self, std::size_t node, unsigned first) -> void
+   {
+      for(unsigned k = first; k <= max_shape; ++k)
+      {
+         std::uintmax_t vertices = tree.vertices[node] + (k - 1);
+         std::uintmax_t faces = tree.faces[node] + 1;
+         if(!keep(vertices, faces))
+            continue;
+         std::size_t child = tree.size();
+         push(node, k, tree.shape[node] == k ? tree.run[node] + 1 : 1, vertices, tree.edges[node] + k, faces);
+         self(self, child, k);
+         tree.subtree_end[child] = tree.size();
+      }
+   };
+   push(0, 0, 0, 0, 0, 0);
+   grow(grow, 0, 2);
+   tree.subtree_end[0] = tree.size();
    return tree;
 }
 
 // The hyper-Catalan number of every node, from its parent's: adding a k-gon to a type with E edges and V vertices
 // multiplies (E - 1)! / ((V - 1)! m!) by E (E + 1) ... (E + k - 1) / (V (V + 1) ... (V + k - 2) m_k).
 template <class Real, class OutputIt>
-auto hyper_catalan_numbers(shape_tree const& tree, OutputIt out)
+auto hyper_catalan_numbers(annotated_shape_tree const& tree, OutputIt out)
 {
    std::vector<Real> C(tree.size());
    C[0] = 1;
@@ -155,7 +141,7 @@ auto hyper_catalan_numbers(shape_tree const& tree, OutputIt out)
 // where [t^a] S^j = j (j + E - 2)! / ((j + V - 2)! a!) for a != [], so
 // [t^a] S^(j+1) / [t^a] S^j = (j + 1)(j + E - 1) / (j (j + V - 1)).
 template <class Real, class OutputIt>
-auto geode_numbers(shape_tree const& tree, OutputIt out)
+auto geode_numbers(annotated_shape_tree const& tree, OutputIt out)
 {
    std::vector<Real> C;
    C.reserve(tree.size());
@@ -326,8 +312,9 @@ BOOST_MATH_EXPORT struct direct_sum
       auto kept = [order](std::uintmax_t vertices, std::uintmax_t faces) {
          return Truncation::keeps(vertices, faces, order);
       };
-      table.tree = hyper_catalan_roots_detail::make_shape_tree(table.max_shape, kept);
-      hyper_catalan_roots_detail::hyper_catalan_numbers<Real>(table.tree, std::back_inserter(table.coefficient));
+      auto tree = hyper_catalan_roots_detail::make_shape_tree(table.max_shape, kept);
+      hyper_catalan_roots_detail::hyper_catalan_numbers<Real>(tree, std::back_inserter(table.coefficient));
+      table.tree = std::move(tree);
       return table;
    }
 
@@ -354,14 +341,12 @@ BOOST_MATH_EXPORT struct geode_factorization
       {
          return Truncation::keeps(vertices + 1, faces + 1, order);
       };
-      table.tree = hyper_catalan_roots_detail::make_shape_tree(table.max_shape, kept_with_triangle);
-      if(!Truncation::keeps(1, 1, order))
-      {
-         // Not even a triangle is kept: S = 1.
-         table.coefficient.assign(table.tree.size(), Real{0});
-         return table;
-      }
-      hyper_catalan_roots_detail::geode_numbers<Real>(table.tree, std::back_inserter(table.coefficient));
+      auto tree = hyper_catalan_roots_detail::make_shape_tree(table.max_shape, kept_with_triangle);
+      if(Truncation::keeps(1, 1, order))
+         hyper_catalan_roots_detail::geode_numbers<Real>(tree, std::back_inserter(table.coefficient));
+      else
+         table.coefficient.assign(tree.size(), Real{0}); // Not even a triangle is kept: S = 1.
+      table.tree = std::move(tree);
       return table;
    }
 

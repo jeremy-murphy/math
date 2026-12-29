@@ -74,6 +74,16 @@ double public_value(detail::term_table<Real> const& table, std::size_t i, bool g
                 : boost::math::hyper_catalan<double>(m.begin(), m.end());
 }
 
+// V - 2 for the type of node i of a table: shape k, a (k + 1)-gon, adds k - 1 vertices.
+template <class Real>
+auto vertices(detail::term_table<Real> const& table, std::size_t i)
+{
+   std::vector<unsigned> parts;
+   table.tree.parts(i, std::back_inserter(parts));
+   auto add_vertices = [](std::uintmax_t sum, unsigned k) { return sum + (k - 1); };
+   return std::accumulate(parts.cbegin(), parts.cend(), std::uintmax_t{0}, add_vertices);
+}
+
 std::size_t binomial(std::size_t n, std::size_t k)
 {
    std::size_t result = 1;
@@ -96,7 +106,7 @@ void test_tables()
       CHECK_EQUAL(direct.max_shape, N + 1);
       for(std::size_t i = 0; i < direct.tree.size(); ++i)
       {
-         CHECK_LE(direct.tree.vertices[i], std::uintmax_t(N));
+         CHECK_LE(vertices(direct, i), std::uintmax_t{N});
          CHECK_ULP_CLOSE(public_value(direct, i, false), direct.coefficient[i], 4);
       }
       auto geode = hc::geode_factorization::build<double, hc::vertex_layers>(N, 20);
