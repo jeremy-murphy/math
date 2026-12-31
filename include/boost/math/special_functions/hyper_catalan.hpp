@@ -49,8 +49,8 @@ namespace detail {
 
 // The edge and face counts of a type, less their minimum values: E - 1 = sum k m_k and F = sum m_k, both linear in
 // the type. (V - 2 = (E - 1) - F, by Euler's formula V - E + F = 1.) Called on m2, m3, ... in turn, as by
-// std::for_each. The type must be checked by check_hyper_catalan_type, or be no larger, count by count, than geode's
-// bound m + e_2 of a checked type, so that no sum overflows.
+// std::for_each. The type must be checked by check_hyper_catalan_type, or be no larger, count by count, than a checked
+// type, so that no sum overflows.
 struct hyper_catalan_counts
 {
    std::uintmax_t edges = 0; // E - 1 = sum k m_k
@@ -207,7 +207,11 @@ T geode_at(ForwardIt first, ForwardIt last, Policy const& pol)
          sum += powered_hyper_catalan<T>(++r, counts, multinomial, pol);
          return sum;
       };
-      std::generate_n(P.begin() + index * slots, slots, running_sum);
+      // Slot i's entry is read only where b_i < m_i, so fill only the slots below the first k from which every digit
+      // is at its limit, that is index >= size - stride[k]. Each entry filled is then at most G_m, so none overflows
+      // unless G_m does.
+      auto const filled = std::lower_bound(stride.cbegin(), stride.cend(), size - index) - stride.cbegin();
+      std::generate_n(P.begin() + index * slots, filled, running_sum);
       // Neumaier's summation, started from the [b = 0] term: with it, the values beyond 2^digits in the tests are
       // within 1 ulp, where plain summation was out by up to 29.
       compensated_sum<T> total{index == 0 ? T{1} : T{0}};
@@ -277,13 +281,11 @@ T geode_imp(ForwardIt first, ForwardIt last, Policy const& pol)
    std::size_t const slots = std::distance(first, checked.second);
    if(std::accumulate(first, checked.second, slots, times_radix) == 0)
       return policies::raise_overflow_error<T>(function, "Type is too large.", pol);
-   // G_m <= C_(m + e_2), by the lesser-sum identity C_n = sum_j G_(n - e_j); it overflows only if that does.
-   std::vector<unsigned> bound(first, checked.second);
-   ++bound[0];
-   auto bound_counts = std::for_each(bound.cbegin(), bound.cend(), hyper_catalan_counts());
-   auto bound_multinomial = hyper_catalan_multinomial<T>(bound.cbegin(), bound.cend(), pol);
-   T ceiling = powered_hyper_catalan<T>(1, bound_counts, bound_multinomial, pol);
-   if(!(BOOST_MATH_NAMESPACE::isfinite)(ceiling))
+   // The terms a = 0 of geode_at's recurrence give G_m >= sum_n n G_(m - e_n) >= 2 C_m, by the lesser-sum identity
+   // C_m = sum_n G_(m - e_n), so G_m overflows if C_m does.
+   auto multinomial = hyper_catalan_multinomial<T>(first, checked.second, pol);
+   auto catalan = powered_hyper_catalan<T>(1, counts, multinomial, pol);
+   if(!(BOOST_MATH_NAMESPACE::isfinite)(catalan))
       return policies::raise_overflow_error<T>(function, nullptr, pol);
    T result = geode_at<T>(first, checked.second, pol);
    if(!(BOOST_MATH_NAMESPACE::isfinite)(result))

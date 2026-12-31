@@ -263,6 +263,30 @@ void test_near_overflow()
       }
    }
 }
+
+// geode near the largest double: each value that fits is within 8 ulps (at most 5 on x86-64) of the same recurrence in
+// 50 digits, and each that does not raises an overflow error. Bounding G_m by C_(m + e_2) used to raise the error for
+// values that fit, such as [0, 376], and so did geode_at's unused entries of P at [511, 0, 1].
+void test_geode_near_overflow()
+{
+   using boost::multiprecision::cpp_bin_float_50;
+   struct family { type base; std::size_t slot; unsigned from, to; };
+   const family families[] = {
+      {{0, 0}, 1, 370, 380}, {{1, 0}, 1, 366, 376}, {{0, 0, 1}, 0, 506, 516}, {type(10, 0), 9, 208, 218}};
+   for(auto const& f : families)
+   {
+      for(unsigned k = f.from; k <= f.to; ++k)
+      {
+         type m = f.base;
+         m[f.slot] = k;
+         auto exact = geode<cpp_bin_float_50>(m.begin(), m.end());
+         if(exact <= cpp_bin_float_50{(std::numeric_limits<double>::max)()})
+            CHECK_ULP_CLOSE(static_cast<double>(exact), geode<double>(m.begin(), m.end()), 8);
+         else
+            CHECK_THROW(geode<double>(m.begin(), m.end()), std::overflow_error);
+      }
+   }
+}
 #endif
 
 void test_errors()
@@ -298,6 +322,7 @@ int main()
    test_identities<boost::multiprecision::cpp_bin_float_50>();
    test_large_values();
    test_near_overflow();
+   test_geode_near_overflow();
 #endif
    test_errors();
    return boost::math::test::report_errors();

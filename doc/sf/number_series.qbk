@@ -629,8 +629,9 @@ forward iterators, or as a braced list, with m[sub 2] first:
    std::array<int, 3> m{1, 1, 1};
    double g = boost::math::geode<double>(m.begin(), m.end()); // 319
 
-`T` must be a floating-point type. A result too large for `T` raises an __overflow_error, and a negative count a
-__domain_error.
+`T` must be a floating-point type. A result too large for `T` raises an __overflow_error, as does a type with more
+edges than `unsigned` can count or, for `geode`, one whose box of coefficients (see below) is too large to index with
+`std::size_t`. A negative count raises a __domain_error.
 
 [optional_policy]
 
@@ -641,14 +642,15 @@ U = [sum][sub n] t[sub n] (1 + S + ... + S[super n-1]), all of whose terms are p
 Beyond the factorial table each binomial coefficient is a product of ratios, each at least one, so no intermediate value
 exceeds the result: a value just below the largest of `T` is returned, not an overflow error. Results below
 2[super digits] of `T` are exact; larger ones `hyper_catalan` returns within a few tens of ulps (at most 28 in `double`
-in the tests, which run up to the overflow threshold), and `geode` within 1 ulp in the tests, as the recurrence's sums
-are compensated (Neumaier's summation), where plain summation was out by up to 29 ulps. Both are tested against the
-tables in the paper.
+in the tests, which run up to the overflow threshold), and `geode` within a few ulps (in `double`, at most 1 in the
+tests below the overflow threshold and 5 near it), as the recurrence's sums are compensated (Neumaier's summation),
+where plain summation was out by up to 29 ulps. Both are tested against the tables in the paper.
 
 [h4 Implementation]
 
 `geode` computes every coefficient on the box {b : b <= m}, so its cost grows with the product of (m[sub k] + 1)
-squared; it is intended for exploring the array rather than for very large types.
+squared; it is intended for exploring the array rather than for very large types. As G[sub m] >= 2C[sub m], a type
+whose C[sub m] is too large for `T` raises the overflow error before the box is computed.
 
 [h4 References]
 
