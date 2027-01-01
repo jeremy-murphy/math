@@ -159,14 +159,6 @@ auto geode_numbers(annotated_shape_tree const& tree, OutputIt out)
    std::vector<Real> C;
    C.reserve(tree.size());
    hyper_catalan_numbers<Real>(tree, std::back_inserter(C));
-   // The parts of every type, flattened: those of node i are shapes[offset[i]] ... shapes[offset[i + 1] - 1].
-   std::vector<unsigned> shapes;
-   std::vector<std::size_t> offset(tree.size() + 1, 0);
-   for(std::size_t i = 0; i < tree.size(); ++i)
-   {
-      tree.parts(i, std::back_inserter(shapes));
-      offset[i + 1] = shapes.size();
-   }
    auto P = [&](unsigned n, std::size_t a) -> Real
    {
       if(a == 0)
@@ -213,15 +205,17 @@ auto geode_numbers(annotated_shape_tree const& tree, OutputIt out)
    {
       if(b == 0)
          continue;
-      // b grouped by shape: its parts are in nondecreasing order.
-      auto const b_last = shapes.cbegin() + offset[b + 1];
+      // b grouped by shape, in increasing shape: up its path, each group is a run of one shape, ending at a node whose
+      // run is the group's multiplicity. The root's shape is 0, so the path ends there.
       groups.clear();
-      for(auto run = shapes.cbegin() + offset[b]; run != b_last;)
+      for(auto node = b; node != 0;)
       {
-         auto const next = std::upper_bound(run, b_last, *run);
-         groups.push_back({*run, next - run});
-         run = next;
+         auto const k = tree.shape[node];
+         groups.push_back({k, tree.run[node]});
+         while(tree.shape[node] == k)
+            node = tree.parent[node];
       }
+      std::reverse(groups.begin(), groups.end());
       Real value = 0;
       for(auto group = groups.cbegin(); group != groups.cend(); ++group)
       {
