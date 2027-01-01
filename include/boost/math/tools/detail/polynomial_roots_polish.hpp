@@ -1027,7 +1027,7 @@ trimmed_coefficients<Real> prepare_coefficients(std::vector<Real> coefficients, 
       throw std::domain_error(std::string(name) + ": coefficients must be finite");
    // The last coefficient is nonzero, so the search stops at it at the latest.
    auto const lowest = std::find_if(coefficients.cbegin(), coefficients.cend(), nonzero);
-   std::size_t const zero_roots = lowest - coefficients.cbegin();
+   auto const zero_roots = static_cast<std::size_t>(lowest - coefficients.cbegin());
    coefficients.erase(coefficients.cbegin(), lowest);
    return {std::move(coefficients), zero_roots};
 }

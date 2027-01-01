@@ -1093,9 +1093,9 @@ auto solve(InputIt first, InputIt last, OutputIt out, unsigned order, Polish con
    using complex_type = detail::complex_from_real_t<Real>;
    auto const trimmed = polynomial_roots_detail::prepare_coefficients(std::vector<Real>(first, last),
                                                                       "polynomial_roots_hyper_catalan");
-   std::size_t const zero_roots = trimmed.zero_roots;
-   std::vector<Real> const& coefficients = trimmed.coefficients;
-   std::size_t const degree = coefficients.size() - 1;
+   auto const zero_roots = trimmed.zero_roots;
+   auto const& coefficients = trimmed.coefficients;
+   auto const degree = coefficients.size() - 1;
    if(degree == 0)
       return solve_result<OutputIt>{std::fill_n(out, zero_roots, complex_type{0}), 0, false};
    series_stepper<Real, Truncation, Evaluation> stepper(order, degree);
