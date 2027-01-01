@@ -31,7 +31,6 @@
 #include <functional>
 #include <iterator>
 #include <limits>
-#include <map>
 #include <numeric>
 #include <type_traits>
 #include <utility>
@@ -61,6 +60,18 @@ struct shape_tree
       out = parts(parent[i], out);
       *out++ = shape[i];
       return out;
+   }
+
+   // The child of node with shape k, or size() if there is none or node is size(). A node's children follow it in
+   // increasing shape, each starting where the subtree of the one before ends.
+   auto child(std::size_t node, unsigned k) const
+   {
+      if(node == size())
+         return node;
+      auto next = node + 1;
+      while(next != subtree_end[node] && shape[next] < k)
+         next = subtree_end[next];
+      return next != subtree_end[node] && shape[next] == k ? next : size();
    }
 };
 
@@ -151,12 +162,10 @@ auto geode_numbers(annotated_shape_tree const& tree, OutputIt out)
    // The parts of every type, flattened: those of node i are shapes[offset[i]] ... shapes[offset[i + 1] - 1].
    std::vector<unsigned> shapes;
    std::vector<std::size_t> offset(tree.size() + 1, 0);
-   std::map<std::vector<unsigned>, std::size_t> index;
    for(std::size_t i = 0; i < tree.size(); ++i)
    {
       tree.parts(i, std::back_inserter(shapes));
       offset[i + 1] = shapes.size();
-      index[std::vector<unsigned>(shapes.begin() + offset[i], shapes.end())] = i;
    }
    auto P = [&](unsigned n, std::size_t a) -> Real
    {
@@ -181,9 +190,25 @@ auto geode_numbers(annotated_shape_tree const& tree, OutputIt out)
    std::vector<Real> G(tree.size(), Real{0});
    G[0] = 1;
    std::vector<std::pair<unsigned, unsigned> > groups, c; // (shape, multiplicity)
-   std::vector<unsigned> taken, a_parts, rest_parts;
+   std::vector<unsigned> taken;
    // Whether a wheel of the odometer below has taken all of its group.
    auto full = [](unsigned count, std::pair<unsigned, unsigned> const& group) { return count == group.second; };
+   // The node of a type is the end of its path from the root, which adds its groups' faces in increasing shape.
+   auto descend = [&tree](std::size_t node, std::pair<unsigned, unsigned> const& faces)
+   {
+      for(unsigned i = 0; i != faces.second; ++i)
+         node = tree.child(node, faces.first);
+      return node;
+   };
+   // The faces of a group of c that a takes, and those that it leaves to c - a.
+   auto taken_faces = [](std::pair<unsigned, unsigned> const& group, unsigned count)
+   {
+      return std::make_pair(group.first, count);
+   };
+   auto left_faces = [](std::pair<unsigned, unsigned> const& group, unsigned count)
+   {
+      return std::make_pair(group.first, group.second - count);
+   };
    for(std::size_t b : by_faces)
    {
       if(b == 0)
@@ -210,18 +235,13 @@ auto geode_numbers(annotated_shape_tree const& tree, OutputIt out)
          taken.assign(c.size(), 0u);
          while(true)
          {
-            a_parts.clear();
-            rest_parts.clear();
-            for(std::size_t i = 0; i < c.size(); ++i)
-            {
-               a_parts.insert(a_parts.end(), taken[i], c[i].first);
-               rest_parts.insert(rest_parts.end(), c[i].second - taken[i], c[i].first);
-            }
-            auto a = index.find(a_parts);
-            auto rest = index.find(rest_parts);
-            BOOST_MATH_ASSERT_MSG(a != index.end() && rest != index.end(),
+            auto const a = std::inner_product(c.cbegin(), c.cend(), taken.cbegin(), std::size_t{0}, descend,
+                                              taken_faces);
+            auto const rest = std::inner_product(c.cbegin(), c.cend(), taken.cbegin(), std::size_t{0}, descend,
+                                                 left_faces);
+            BOOST_MATH_ASSERT_MSG(a != tree.size() && rest != tree.size(),
                                   "The truncation must keep a set of types closed under removing faces.");
-            value += P(n, a->second) * G[rest->second];
+            value += P(n, a) * G[rest];
             // The next a: the first wheel that is not full turns, and the full ones before it go back to zero.
             auto const wheel = std::mismatch(taken.begin(), taken.end(), c.cbegin(), full).first;
             std::fill(taken.begin(), wheel, 0u);
