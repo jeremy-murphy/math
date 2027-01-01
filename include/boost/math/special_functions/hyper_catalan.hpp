@@ -73,6 +73,9 @@ inline std::enable_if_t<std::is_signed<Integer>::value, bool> hyper_catalan_is_n
 template <class Integer>
 inline std::enable_if_t<!std::is_signed<Integer>::value, bool> hyper_catalan_is_negative(Integer) { return false; }
 
+// The number of bits of n: the least c with n < 2^c.
+constexpr int hyper_catalan_bit_width(std::uintmax_t n) { return n == 0 ? 0 : 1 + hyper_catalan_bit_width(n >> 1); }
+
 // Checks the face counts {m2, m3, ...} in [first, last). Returns true and the end of the type without its trailing zeros,
 // or false (after raising a domain error or an overflow error) for a negative count or a type whose E - 1 = sum k m_k is
 // too large for unsigned. The counts are read again from the range returned, so the iterators must be forward iterators.
@@ -345,28 +348,31 @@ T hyper_catalan_imp(ForwardIt first, ForwardIt last, Policy const& pol)
    auto counts = std::for_each(first, checked.second, hyper_catalan_counts());
    auto multinomial = hyper_catalan_multinomial<T>(first, checked.second, pol);
    auto result = powered_hyper_catalan<T>(1, counts, multinomial, pol);
+   // C_m < 2^64 leaves the result below 2^65, whatever its rounding: from there up, C_m doesn't fit in std::uintmax_t.
+   constexpr int bound_exponent = std::numeric_limits<std::uintmax_t>::digits + 1;
+   if(result >= ldexp(T{1}, bound_exponent))
+      return result;
    // Within the factorial table, the result before its rounding to an integer is within gamma_N C_m, N = 11 D + 2 for D
    // nonzero counts, so below 2^(digits - 2 - c), with N <= 2^c, it is C_m.
    BOOST_MATH_IF_CONSTEXPR(std::numeric_limits<T>::radix == 2)
    {
       if(counts.edges < max_factorial<T>::value)
       {
+         constexpr int digits = std::numeric_limits<T>::digits;
+         // Each nonzero count adds at least 2 to E - 1, so D <= max_factorial / 2: if even that D leaves
+         // 2^(digits - 2 - c) >= 2^65, every result here is C_m.
+         constexpr int widest = hyper_catalan_bit_width(11 * (max_factorial<T>::value / 2) + 1);
+         BOOST_MATH_IF_CONSTEXPR(digits - 2 - widest >= bound_exponent)
+            return result;
          auto nonzero = [](auto m_k) { return m_k != 0; };
-         auto const shapes = std::count_if(first, checked.second, nonzero);
-         int c = 0;
-         frexp(T(11 * shapes + 1), &c); // N - 1 < 2^c
-         if(result < ldexp(T{1}, std::numeric_limits<T>::digits - 2 - c))
+         auto const c = hyper_catalan_bit_width(11 * std::count_if(first, checked.second, nonzero) + 1); // N - 1 < 2^c
+         // Scaling by 2^c is exact, and leaves a constant on the right.
+         if(result * T(std::uintmax_t{1} << c) < ldexp(T{1}, digits - 2))
             return result;
       }
    }
-   // C_m < 2^64 leaves the result below 2^65, whatever its rounding.
-   if(result < ldexp(T{1}, std::numeric_limits<std::uintmax_t>::digits + 1))
-   {
-      auto exact = exact_hyper_catalan(first, checked.second, pol);
-      if(exact.first)
-         return T(exact.second);
-   }
-   return result;
+   auto exact = exact_hyper_catalan(first, checked.second, pol);
+   return exact.first ? T(exact.second) : result;
 }
 
 template <class T, class ForwardIt, class Policy>
