@@ -23,6 +23,7 @@ import boost.math;
 #include <stdexcept>
 #include <vector>
 #include <boost/multiprecision/cpp_bin_float.hpp>
+#include <boost/multiprecision/cpp_int.hpp>
 #endif
 
 using boost::math::geode;
@@ -200,9 +201,8 @@ void test_identities()
          cpp_bin_float_100 value = boost::math::factorial<cpp_bin_float_100>(2 * m2 + 3 * m3 + 3)
             / (cpp_bin_float_100(2 * m2 + 2 * m3 + 3) * (m2 + m3 + 1) * boost::math::factorial<cpp_bin_float_100>(m2 + 2 * m3 + 2)
                * boost::math::factorial<cpp_bin_float_100>(m2) * boost::math::factorial<cpp_bin_float_100>(m3));
-         // Values beyond 2^digits carry the rounding of the recurrence, whose sums are compensated: within 1 ulp,
-         // where plain summation was out by up to 5 here.
-         CHECK_ULP_CLOSE(static_cast<Real>(round(value)), geode<Real>({m2, m3}), 1);
+         // Each is below 2^64, so computed in integers and rounded once: exact, or correctly rounded.
+         CHECK_EQUAL(geode<Real>({m2, m3}), Real(round(value).template convert_to<std::uint64_t>()));
       }
    }
 #endif
@@ -229,14 +229,101 @@ void test_identities()
 }
 
 #ifndef BOOST_MATH_BUILD_MODULE
-// Values beyond 2^53 with up to six shapes, against the same recurrence in 50 digits: within 1 ulp, where plain
-// summation was out by 2 to 10 ulps on each of these.
+// Values beyond 2^53 with up to six shapes, against geode in 50 digits: within 1 ulp, where plain summation was out
+// by 2 to 10 ulps on each of these.
 void test_large_values()
 {
    using boost::multiprecision::cpp_bin_float_50;
    const type types[] = {{120}, {4, 4, 4, 4}, {2, 2, 2, 2, 2, 2}, {40, 3, 1}, {1, 2, 3, 4, 3}, {30, 0, 0, 7}};
    for(auto const& m : types)
       CHECK_ULP_CLOSE(static_cast<double>(geode<cpp_bin_float_50>(m.begin(), m.end())), geode<double>(m.begin(), m.end()), 1);
+}
+
+// C_m = (E - 1)! / ((V - 1)! m2! m3! ...) in integers.
+boost::multiprecision::cpp_int exact_hyper_catalan(type const& m)
+{
+   using boost::multiprecision::cpp_int;
+   auto factorial = [](unsigned n)
+   {
+      cpp_int product = 1;
+      for(unsigned i = 2; i <= n; ++i)
+         product *= i;
+      return product;
+   };
+   unsigned edges = 0, vertices = 1; // E - 1 and V - 1
+   cpp_int counts = 1;
+   for(std::size_t i = 0; i < m.size(); ++i)
+   {
+      edges += (i + 2) * m[i];
+      vertices += (i + 1) * m[i];
+      counts *= factorial(m[i]);
+   }
+   return factorial(edges) / (factorial(vertices) * counts);
+}
+
+// Below 2^64 both functions compute in integers, so each value is the exact one, rounded once to Real: exact below
+// 2^digits, correctly rounded above. Every type with sum k m_k <= 60 over the shapes k = 2 ... 5: hyper_catalan against
+// the factorials, and geode below 2^digits by the lesser-sum identity C_m = sum_j G_(m - e_j), in integers.
+template <class Real>
+void test_exact_below_2_64()
+{
+   using boost::multiprecision::cpp_int;
+   cpp_int const limit = cpp_int(1) << 64, below_digits = cpp_int(1) << std::numeric_limits<Real>::digits;
+   for(unsigned total = 1; total <= 60; ++total)
+   {
+      for_each_type(total, 5, [](unsigned k) { return k; }, [&](type const& m)
+      {
+         cpp_int const c = exact_hyper_catalan(m);
+         if(c < limit)
+            CHECK_EQUAL(hyper_catalan<Real>(m.begin(), m.end()), Real(c.convert_to<std::uint64_t>()));
+         if(c >= below_digits)
+            return;
+         cpp_int sum = 0;
+         for(std::size_t j = 0; j < m.size(); ++j)
+         {
+            if(m[j] == 0)
+               continue;
+            type lesser = m;
+            --lesser[j];
+            sum += cpp_int(geode<Real>(lesser.begin(), lesser.end()));
+         }
+         CHECK_EQUAL(sum, c);
+      });
+   }
+   // Values that geode_at's floating-point recurrence rounded wrongly in float or double, computed in integers with
+   // D. Rubine's SymPy code (arXiv:2507.13045, Solution 22).
+   struct entry { type m; std::uint64_t value; };
+   const entry values[] = {
+      {{0, 2, 2, 0, 0, 2}, 12523689}, {{0, 2, 1, 2, 1}, 15879177}, {{0, 2, 0, 3, 0, 1}, 8509997},
+      {{4, 1, 0, 0, 8}, 4905994654993679}, {{0, 8, 7}, 5469612348818475}, {{1, 16, 1}, 4956225268991535},
+      {{6, 4, 0, 4}, 4597932499260009}, {{2, 2, 2, 2, 2, 2}, 530401433120292060u},
+      {{1, 2, 3, 4, 3}, 2276274726297838760u}, {{0, 25}, 6568517413771094628u}};
+   for(auto const& e : values)
+      CHECK_EQUAL(geode<Real>(e.m.begin(), e.m.end()), Real(e.value));
+}
+
+// Geode coefficients from D. Rubine: the entries after Solution 22 of arXiv:2507.13045, and G[n, n, n, n] for
+// n = 1 ... 6 from "Computing the 4D Geode", arXiv:2512.21785. They are exact in 50 digits, and within 1 ulp in double.
+void test_rubine_values()
+{
+   using boost::multiprecision::cpp_bin_float_50;
+   using boost::multiprecision::cpp_int;
+   struct entry { type m; const char* value; };
+   const entry values[] = {
+      {{2, 2, 2}, "669123"}, {{2, 3, 2}, "8754130"}, {{3, 3, 1}, "2580200"}, {{3, 2, 2}, "5826660"},
+      {{3, 3, 2}, "88952776"}, {{3, 3, 0, 1}, "3836840"}, {{3, 2, 1, 1}, "16990113"}, {{4, 3}, "259350"},
+      {{4, 2, 1}, "1230250"}, {{4, 3, 1}, "18907196"}, {{4, 1, 2}, "1896650"}, {{4, 2, 2}, "43560528"},
+      {{4, 3, 2}, "762192600"}, {{4, 2, 0, 1}, "1872850"}, {{4, 3, 0, 1}, "28713476"}, {{4, 1, 1, 1}, "5648272"},
+      {{4, 2, 1, 1}, "129754776"},
+      {{1, 1, 1, 1}, "12344"}, {{2, 2, 2, 2}, "2408941884"}, {{3, 3, 3, 3}, "894971463204720"},
+      {{4, 4, 4, 4}, "446324644841317281200"}, {{5, 5, 5, 5}, "263656050352833337510832640"},
+      {{6, 6, 6, 6}, "173882340006327290808417397911384"}};
+   for(auto const& e : values)
+   {
+      cpp_bin_float_50 const exact{cpp_int(e.value)};
+      CHECK_EQUAL(geode<cpp_bin_float_50>(e.m.begin(), e.m.end()), exact);
+      CHECK_ULP_CLOSE(static_cast<double>(exact), geode<double>(e.m.begin(), e.m.end()), 1);
+   }
 }
 
 // Near the largest double: each value that fits is within a few tens of ulps of one computed in 100 digits, and each
@@ -323,6 +410,10 @@ int main()
    test_large_values();
    test_near_overflow();
    test_geode_near_overflow();
+   test_exact_below_2_64<float>();
+   test_exact_below_2_64<double>();
+   test_exact_below_2_64<long double>();
+   test_rubine_values();
 #endif
    test_errors();
    return boost::math::test::report_errors();

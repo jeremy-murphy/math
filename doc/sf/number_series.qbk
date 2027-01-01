@@ -637,18 +637,41 @@ edges than `unsigned` can count or, for `geode`, one whose box of coefficients (
 
 [h4 Accuracy]
 
-`hyper_catalan` is a product of binomial coefficients, and `geode` uses the recurrence G = 1 + U G with
-U = [sum][sub n] t[sub n] (1 + S + ... + S[super n-1]), all of whose terms are positive, so neither suffers cancellation.
-Beyond the factorial table each binomial coefficient is a product of ratios, each at least one, so no intermediate value
-exceeds the result: a value just below the largest of `T` is returned, not an overflow error. Results below
-2[super digits] of `T` are exact; larger ones `hyper_catalan` returns within a few tens of ulps (at most 28 in `double`
-in the tests, which run up to the overflow threshold), and `geode` within a few ulps (in `double`, at most 1 in the
-tests below the overflow threshold and 5 near it), as the recurrence's sums are compensated (Neumaier's summation),
-where plain summation was out by up to 29 ulps. Both are tested against the tables in the paper.
+Results below 2[super 64] are exact below 2[super digits] of `T` and correctly rounded above: `hyper_catalan` for every
+such result with E - 1 <= 104729, and `geode` for every one checked below 2[super 60], and most up to 2[super 64]. Both
+compute them in integers (see below) and round once to `T`, except where `hyper_catalan` can show that its result in
+`T` is already exact.
+
+Larger results are computed in `T`: `hyper_catalan` as a product of binomial coefficients, and `geode` by the
+recurrence G = 1 + U G with U = [sum][sub n] t[sub n] (1 + S + ... + S[super n-1]), all of whose terms are positive, so
+neither suffers cancellation. Beyond the factorial table each binomial coefficient is a product of ratios, each at least
+one, so no intermediate value exceeds the result: a value just below the largest of `T` is returned, not an overflow
+error. `hyper_catalan` is within a few tens of ulps (in `double`, at most 36 against exact values up to the overflow
+threshold), and `geode` within a few ulps (in `double`, at most 1 in the tests below the overflow threshold and 5 near
+it), as the recurrence's sums are compensated (Neumaier's summation), where plain summation was out by up to 29 ulps.
+Both are tested against the tables in the paper, and `geode` against D. Rubine's values.
 
 [h4 Implementation]
 
-`geode` computes every coefficient on the box {b : b <= m}, so its cost grows with the product of (m[sub k] + 1)
+`hyper_catalan` first computes C[sub m] in `T`, as binomial(E, F) / E times the multinomial coefficient
+F! / (m[sub 2]! m[sub 3]! ...), itself a product of binomial coefficients. When E is within the factorial table, each
+binomial coefficient is within [gamma][sub 10] of the exact one, where [gamma][sub k] = ku / (1 - ku) and
+u = 2[super -digits], so the product is within [gamma][sub N] C[sub m], with N = 11D + 2 for D nonzero counts. Below
+2[super digits - 2 - c], with N <= 2[super c], that error is less than 1/2, so rounding the product to the nearest
+integer gives C[sub m] exactly: in `double`, below 2[super 44] to 2[super 47], depending on D.
+
+Otherwise, below 2[super 64], `hyper_catalan` forms C[sub m] in `std::uintmax_t` as a product of prime powers: the
+exponent of each prime p <= E - 1 is that of the closed form by Legendre's formula, [nu][sub p](n!) = [sum][sub i]
+floor(n / p[super i]), with the primes from [link math_toolkit.number_series.primes `prime`], whose table ends at
+104729. `geode` uses D. Rubine's Geode recurrence (Theorem 8 of arXiv:2507.04552)
+
+[expression G\[m\] = C\[m + e[sub k]\] - [sum] G\[m + e[sub k] - e[sub i]\]]
+
+summed over the slots i != k with m[sub i] >= 1, with k the first slot of the largest count. It needs the
+prod (m[sub i] + 1) types, over i != k, that move faces from the other slots to slot k, and only subtractions of
+integers. If any value on the way does not fit, either function falls back to computing in `T`.
+
+In `T`, `geode` computes every coefficient on the box {b : b <= m}, so its cost grows with the product of (m[sub k] + 1)
 squared; it is intended for exploring the array rather than for very large types. As G[sub m] >= 2C[sub m], a type
 whose C[sub m] is too large for `T` raises the overflow error before the box is computed.
 
@@ -658,6 +681,11 @@ N. J. Wildberger and D. Rubine, "A Hyper-Catalan Series Solution to Polynomial E
 American Mathematical Monthly 132 (2025), 383-402, [@https://doi.org/10.1080/00029890.2025.2460966 doi:10.1080/00029890.2025.2460966].
 
 D. Rubine, "Hyper-Catalan and Geode Recurrences", [@https://arxiv.org/abs/2507.04552 arXiv:2507.04552], 2025.
+
+D. Rubine, "Exercises for A Hyper-Catalan Series Solution to Polynomial Equations, and the Geode",
+[@https://arxiv.org/abs/2507.13045 arXiv:2507.13045], 2025.
+
+D. Rubine, "Computing the 4D Geode", [@https://arxiv.org/abs/2512.21785 arXiv:2512.21785], 2025.
 
 [endsect] [/section:hyper_catalan Hyper-Catalan Numbers and the Geode]
 

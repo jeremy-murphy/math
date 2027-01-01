@@ -27,6 +27,7 @@
 #include <boost/math/policies/policy.hpp>
 #include <boost/math/special_functions/binomial.hpp>
 #include <boost/math/special_functions/fpclassify.hpp>
+#include <boost/math/special_functions/prime.hpp>
 #include <boost/math/special_functions/detail/unchecked_factorial.hpp>
 #include <boost/math/tools/compensated_arithmetic.hpp>
 
@@ -49,8 +50,9 @@ namespace detail {
 
 // The edge and face counts of a type, less their minimum values: E - 1 = sum k m_k and F = sum m_k, both linear in
 // the type. (V - 2 = (E - 1) - F, by Euler's formula V - E + F = 1.) Called on m2, m3, ... in turn, as by
-// std::for_each. The type must be checked by check_hyper_catalan_type, or be no larger, count by count, than a checked
-// type, so that no sum overflows.
+// std::for_each. The type must be checked by check_hyper_catalan_type, or be made from a checked type by taking faces
+// away, or by moving faces between shapes and adding one, as exact_geode does: then E - 1 <= (slots + 1) F, so that no
+// sum overflows.
 struct hyper_catalan_counts
 {
    std::uintmax_t edges = 0; // E - 1 = sum k m_k
@@ -248,16 +250,123 @@ T geode_at(ForwardIt first, ForwardIt last, Policy const& pol)
    return G.back();
 }
 
+// C_m = (E - 1)! / ((V - 1)! m2! m3! ...) exactly, for the type [first, last), if it fits in std::uintmax_t: the
+// exponent of each prime p in it by Legendre's formula, nu_p(n!) = sum_i floor(n / p^i), then the product of the prime
+// powers. The product only grows, so it overflows only if C_m does. Returns false if C_m doesn't fit, or if E - 1 is
+// beyond the table of primes.
+template <class ForwardIt, class Policy>
+std::pair<bool, std::uintmax_t> exact_hyper_catalan(ForwardIt first, ForwardIt last, Policy const& pol)
+{
+   auto counts = std::for_each(first, last, hyper_catalan_counts());
+   if(counts.edges > BOOST_MATH_NAMESPACE::prime(max_prime, pol))
+      return {false, 0};
+   // Within the table, E - 1 fits in unsigned, whose division is the faster.
+   unsigned const top = counts.edges;                       // E - 1
+   unsigned const bottom = counts.edges + 1 - counts.faces; // V - 1
+   auto legendre = [](unsigned n, unsigned p)
+   {
+      unsigned exponent = 0;
+      while(n >= p)
+      {
+         n /= p;
+         exponent += n;
+      }
+      return exponent;
+   };
+   constexpr auto largest = (std::numeric_limits<std::uintmax_t>::max)();
+   std::uintmax_t value = 1;
+   for(unsigned i = 0; i <= max_prime; ++i)
+   {
+      auto const p = BOOST_MATH_NAMESPACE::prime(i, pol);
+      if(p > top)
+         break;
+      auto less_count = [&](unsigned exponent, unsigned faces) { return exponent - legendre(faces, p); };
+      auto exponent = std::accumulate(first, last, legendre(top, p) - legendre(bottom, p), less_count);
+      for(; exponent != 0; --exponent)
+      {
+         if(value > largest / p)
+            return {false, 0};
+         value *= p;
+      }
+   }
+   return {true, value};
+}
+
+// G_m exactly, for the type [first, last), if every value it needs fits in std::uintmax_t, by D. Rubine's Geode
+// recurrence (arXiv:2507.04552, Theorem 8), the lesser-sum identity at m + e_k:
+//
+//    G_m = C_(m + e_k) - sum_{i != k : m_i >= 1} G_(m + e_k - e_i),
+//
+// with k the slot of the first largest count. Each term moves a face from a slot i != k to slot k, so the types needed
+// are m with d_i <= m_i faces moved from each slot i != k: a box of prod_{i != k} (m_i + 1) points, filled from the
+// last, every face moved, back to the first, m itself. The subtractions are of integers, so exact.
+template <class ForwardIt, class Policy>
+std::pair<bool, std::uintmax_t> exact_geode(ForwardIt first, ForwardIt last, Policy const& pol)
+{
+   std::vector<unsigned> const m(first, last);
+   auto const k = std::max_element(m.cbegin(), m.cend()) - m.cbegin();
+   // stride[i] is the product of m_j + 1 for j < i, j != k; stride[k] = 0 marks slot k, from which no face moves.
+   std::vector<std::size_t> stride(m.size() + 1, 1);
+   auto radix = [](unsigned m_i) { return std::size_t{m_i} + 1; };
+   std::transform(m.cbegin(), m.cend(), std::next(stride.begin()), radix);
+   stride[k + 1] = 1;
+   std::partial_sum(stride.begin(), stride.end(), stride.begin(), std::multiplies<std::size_t>());
+   auto const size = stride.back();
+   stride[k] = 0;
+   auto const total = std::accumulate(m.cbegin(), m.cend(), std::uintmax_t{0});
+
+   std::vector<std::uintmax_t> G(size);
+   std::vector<unsigned> t(m.size());
+   for(std::size_t index = size; index-- != 0;)
+   {
+      // t = m + e_k with d_i = index / stride[i] % (m_i + 1) faces moved from each slot i != k to slot k.
+      auto keep = [index](unsigned m_i, std::size_t s) { return s == 0 ? m_i : m_i - index / s % (m_i + 1); };
+      std::transform(m.cbegin(), m.cend(), stride.cbegin(), t.begin(), keep);
+      t[k] += total - std::accumulate(t.cbegin(), t.cend(), std::uintmax_t{0}) + 1;
+      auto catalan = exact_hyper_catalan(t.cbegin(), t.cend(), pol);
+      if(!catalan.first)
+         return {false, 0};
+      // Less G at the point with one more face moved from slot i, for each slot i != k with a face left.
+      auto moved = [&](unsigned t_i, std::size_t s) { return s != 0 && t_i != 0 ? G[index + s] : std::uintmax_t{0}; };
+      G[index] = std::inner_product(t.cbegin(), t.cend(), stride.cbegin(), catalan.second,
+                                    std::minus<std::uintmax_t>(), moved);
+   }
+   return {true, G.front()};
+}
+
 template <class T, class ForwardIt, class Policy>
 T hyper_catalan_imp(ForwardIt first, ForwardIt last, Policy const& pol)
 {
+   BOOST_MATH_STD_USING
    static_assert(!std::is_integral<T>::value, "Type T must not be an integral type");
    auto checked = check_hyper_catalan_type<T>(first, last, "boost::math::hyper_catalan<%1%>(m)", pol);
    if (!checked.first)
       return std::numeric_limits<T>::quiet_NaN();
    auto counts = std::for_each(first, checked.second, hyper_catalan_counts());
    auto multinomial = hyper_catalan_multinomial<T>(first, checked.second, pol);
-   return powered_hyper_catalan<T>(1, counts, multinomial, pol);
+   auto result = powered_hyper_catalan<T>(1, counts, multinomial, pol);
+   // Within the factorial table, the result before its rounding to an integer is within gamma_N C_m, N = 11 D + 2 for D
+   // nonzero counts, so below 2^(digits - 2 - c), with N <= 2^c, it is C_m.
+   BOOST_MATH_IF_CONSTEXPR(std::numeric_limits<T>::radix == 2)
+   {
+      if(counts.edges < max_factorial<T>::value)
+      {
+         auto nonzero = [](auto m_k) { return m_k != 0; };
+         auto const shapes = std::count_if(first, checked.second, nonzero);
+         int c = 0;
+         frexp(T(11 * shapes + 1), &c); // N - 1 < 2^c
+         if(result < ldexp(T{1}, std::numeric_limits<T>::digits - 2 - c))
+            return result;
+      }
+   }
+   // C_m < 2^64 leaves the result below 2^65, whatever its rounding.
+   if(result < ldexp(T{1}, std::numeric_limits<std::uintmax_t>::digits + 1))
+   {
+      auto exact = exact_hyper_catalan(first, checked.second, pol);
+      if(exact.first)
+         return T(exact.second);
+   }
+   return result;
 }
 
 template <class T, class ForwardIt, class Policy>
@@ -287,6 +396,13 @@ T geode_imp(ForwardIt first, ForwardIt last, Policy const& pol)
    auto catalan = powered_hyper_catalan<T>(1, counts, multinomial, pol);
    if(!(BOOST_MATH_NAMESPACE::isfinite)(catalan))
       return policies::raise_overflow_error<T>(function, nullptr, pol);
+   // As G_m >= 2 C_m, it fits in std::uintmax_t only if C_m < 2^(digits - 1).
+   if(catalan < ldexp(T{1}, std::numeric_limits<std::uintmax_t>::digits - 1))
+   {
+      auto exact = exact_geode(first, checked.second, pol);
+      if(exact.first)
+         return T(exact.second);
+   }
    T result = geode_at<T>(first, checked.second, pol);
    if(!(BOOST_MATH_NAMESPACE::isfinite)(result))
       return policies::raise_overflow_error<T>(function, nullptr, pol);
